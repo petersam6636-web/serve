@@ -1,7 +1,32 @@
+import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 
-export default async function HomePage() {
+export default function HomePage() {
+  return (
+    <Suspense fallback={<HomeLoading />}>
+      <AuthenticatedHome />
+    </Suspense>
+  );
+}
+
+function HomeLoading() {
+  return (
+    <main
+      aria-busy="true"
+      className="min-h-screen bg-[var(--auth-page,#f8f7fc)] px-6 py-12 text-[var(--auth-text,#191329)]"
+    >
+      <section
+        aria-label="Loading your home page"
+        className="mx-auto max-w-3xl rounded-3xl border border-[var(--auth-border,#e8e2f0)] bg-[var(--auth-surface,#fff)] p-8 shadow-sm"
+      >
+        <p className="text-sm opacity-70">Loading your account...</p>
+      </section>
+    </main>
+  );
+}
+
+async function AuthenticatedHome() {
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
