@@ -8,6 +8,24 @@ import { supabase } from "@/lib/supabase-client.js";
 
 type AuthMode = "sign-in" | "sign-up";
 
+function getSafeReturnPath(search: string): string {
+  const requestedPath = new URLSearchParams(search).get("next");
+
+  if (
+    !requestedPath ||
+    !requestedPath.startsWith("/") ||
+    requestedPath.startsWith("//") ||
+    requestedPath.includes("\\")
+  ) {
+    return "/home";
+  }
+
+  const destination = new URL(requestedPath, window.location.origin);
+  if (destination.origin !== window.location.origin) return "/home";
+
+  return `${destination.pathname}${destination.search}${destination.hash}`;
+}
+
 export default function RegisterPage() {
   const router = useRouter();
   const [mode, setMode] = useState<AuthMode>("sign-in");
@@ -19,11 +37,15 @@ export default function RegisterPage() {
   const [googleLoading, setGoogleLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
+  const [returnTo, setReturnTo] = useState("/home");
 
   useEffect(() => {
+    const destination = getSafeReturnPath(window.location.search);
+    setReturnTo(destination);
+
     let active = true;
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") router.replace("/home");
+      if (event === "SIGNED_IN") router.replace(destination);
     });
 
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
@@ -32,7 +54,7 @@ export default function RegisterPage() {
         setIsError(true);
         setMessage("We couldn’t verify your session. Please try again.");
       } else if (sessionData.session) {
-        router.replace("/home");
+        router.replace(destination);
       }
     });
 
@@ -55,7 +77,7 @@ export default function RegisterPage() {
           password,
         });
         if (error) throw error;
-        router.replace("/home");
+        router.replace(returnTo);
         return;
       }
 
@@ -64,12 +86,13 @@ export default function RegisterPage() {
         password,
         options: {
           data: { full_name: fullName.trim() },
+          emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(returnTo)}`,
         },
       });
       if (error) throw error;
 
       if (data.session) {
-        router.replace("/home");
+        router.replace(returnTo);
         return;
       }
 
@@ -96,7 +119,7 @@ export default function RegisterPage() {
       const { error } = await supabase.auth.signInWithOAuth({
         provider: "google",
         options: {
-          redirectTo: `${window.location.origin}/auth/callback`,
+          redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(returnTo)}`,
         },
       });
       if (error) throw error;

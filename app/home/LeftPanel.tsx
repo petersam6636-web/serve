@@ -236,26 +236,6 @@ export default function LeftPanel({
 
         {/* ACCOUNT */}
 
-        <div
-          className={`mt-6 flex items-center gap-3 rounded-2xl border p-3 ${
-            isDark
-              ? "border-[#302844] bg-[#151225]"
-              : "border-slate-100 bg-slate-50"
-          }`}
-        >
-          <Avatar
-            name={currentUser.name}
-            url={currentUser.avatarUrl}
-            size="small"
-          />
-
-
-
-          <span
-            className="h-2.5 w-2.5 rounded-full bg-emerald-500"
-            title="Account active"
-          />
-        </div>
       </div>
 
       {/* SEARCH */}

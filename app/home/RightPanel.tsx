@@ -24,7 +24,9 @@ import {
   CheckCheck,
   Lock,
   LogOut,
+  Copy,
 } from "lucide-react";
+import { QRCodeSVG } from "qrcode.react";
 
 import type {
   ChatListItem,
@@ -223,6 +225,8 @@ export default function RightPanel({
   const [sendError, setSendError] = useState<string | null>(
     null
   );
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -230,6 +234,12 @@ export default function RightPanel({
       block: "end",
     });
   }, [messages.length, view]);
+
+  useEffect(() => {
+    setInviteUrl(
+      `${window.location.origin}/link?id=${encodeURIComponent(currentUser.id)}`
+    );
+  }, [currentUser.id]);
 
   const updatePreference = (key: PreferenceKey) => {
     onPreferencesChange({
@@ -276,6 +286,18 @@ export default function RightPanel({
 
   const changeTheme = (nextTheme: ChatTheme) => {
     onThemeChange(nextTheme);
+  };
+
+  const copyInviteUrl = async () => {
+    if (!inviteUrl) return;
+
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopyMessage("Invite link copied.");
+    } catch (error) {
+      console.error("Failed to copy the invite link:", error);
+      setCopyMessage("Could not copy the link. Select and copy it below.");
+    }
   };
 
   const panelBackground = isDark
@@ -360,6 +382,83 @@ export default function RightPanel({
 
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-[#201A35]">
                   <ShieldCheck size={19} />
+                </div>
+              </div>
+            </section>
+
+            {/* MEMBER LINK */}
+
+            <section>
+              <h3 className="mb-4 text-sm font-bold">
+                Link a member
+              </h3>
+
+              <div
+                className={`flex flex-col items-center gap-5 rounded-2xl border p-5 sm:flex-row ${
+                  isDark
+                    ? "border-[#302844] bg-[#151225]"
+                    : "border-slate-200 bg-white"
+                }`}
+              >
+                <div className="shrink-0 rounded-2xl bg-white p-3">
+                  {inviteUrl ? (
+                    <QRCodeSVG
+                      value={inviteUrl}
+                      size={176}
+                      level="M"
+                      includeMargin
+                      bgColor="#FFFFFF"
+                      fgColor="#191329"
+                      aria-label="QR code to link a member to your account"
+                    />
+                  ) : (
+                    <div className="h-44 w-44 animate-pulse rounded-lg bg-slate-100" />
+                  )}
+                </div>
+
+                <div className="min-w-0 flex-1 text-center sm:text-left">
+                  <p className="text-sm font-semibold">
+                    Scan to connect with you
+                  </p>
+                  <p className={`mt-1 text-xs leading-5 ${subtleText}`}>
+                    Share this QR code or link. After signing in, the person
+                    who scans it will be added to your members.
+                  </p>
+
+                  <div className="mt-4 flex flex-col gap-2 sm:flex-row">
+                    <input
+                      aria-label="Member invite link"
+                      className={`min-w-0 flex-1 rounded-xl border px-3 py-2 text-xs ${
+                        isDark
+                          ? "border-[#302844] bg-[#090714] text-white"
+                          : "border-slate-200 bg-slate-50 text-slate-700"
+                      }`}
+                      readOnly
+                      value={inviteUrl}
+                    />
+                    <button
+                      type="button"
+                      onClick={copyInviteUrl}
+                      disabled={!inviteUrl}
+                      className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-60"
+                    >
+                      <Copy size={16} />
+                      Copy link
+                    </button>
+                  </div>
+
+                  {copyMessage && (
+                    <p
+                      className={`mt-2 text-xs ${
+                        copyMessage.startsWith("Could not")
+                          ? "text-red-500"
+                          : "text-emerald-600"
+                      }`}
+                      aria-live="polite"
+                    >
+                      {copyMessage}
+                    </p>
+                  )}
                 </div>
               </div>
             </section>
