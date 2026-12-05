@@ -27,7 +27,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "invalid" }, { status: 400 });
   }
 
-  const ownerId = body.ownerId.toLowerCase();
+  const ownerUserId = body.ownerId.toLowerCase();
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -38,29 +38,33 @@ export async function POST(request: Request) {
     return NextResponse.json({ status: "unauthorized" }, { status: 401 });
   }
 
-  if (user.id === ownerId) {
+  const authenticatedUserId = user.id;
+
+  if (authenticatedUserId === ownerUserId) {
     return NextResponse.json({ status: "self" });
   }
 
   const { data: existingLinks, error: lookupError } = await supabase
     .from("links")
     .select("id")
-    .eq("user_id", ownerId)
-    .eq("link_user_id", user.id)
+    .eq("user_id", ownerUserId)
+    .eq("link_user_id", authenticatedUserId)
     .limit(1);
 
   if (lookupError) {
-    console.error("Failed to check the member link:", lookupError);
-    return NextResponse.json({ status: "error" }, { status: 500 });
+    console.warn(
+      "Could not check for an existing member link; trying the insert:",
+      lookupError
+    );
   }
 
-  if (existingLinks?.length) {
+  if (!lookupError && existingLinks?.length) {
     return NextResponse.json({ status: "already-linked" });
   }
 
   const { error: insertError } = await supabase.from("links").insert({
-    user_id: ownerId,
-    link_user_id: user.id,
+    user_id: ownerUserId,
+    link_user_id: authenticatedUserId,
   });
 
   if (insertError) {
@@ -69,7 +73,34 @@ export async function POST(request: Request) {
     }
 
     console.error("Failed to create the member link:", insertError);
-    return NextResponse.json({ status: "error" }, { status: 500 });
+    return NextResponse.json(
+      {
+        status: "error",
+        ids: {
+          user_id: ownerUserId,
+          link_user_id: authenticatedUserId,
+        },
+        errors: [
+          ...(lookupError
+            ? [
+                {
+                  operation: "check existing link",
+                  code: lookupError.code,
+                  message: lookupError.message,
+                  hint: lookupError.hint,
+                },
+              ]
+            : []),
+          {
+            operation: "insert link",
+            code: insertError.code,
+            message: insertError.message,
+            hint: insertError.hint,
+          },
+        ],
+      },
+      { status: 500 }
+    );
   }
 
   return NextResponse.json({ status: "linked" });

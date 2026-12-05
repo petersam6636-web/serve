@@ -18,22 +18,64 @@ type LinkStatus =
 
 type AcceptLinkStatus = Exclude<LinkStatus, "loading"> | "unauthorized";
 
+type AcceptLinkError = {
+  operation: string;
+  code: string | null;
+  message: string;
+  hint?: string | null;
+};
+
 type AcceptLinkResponse = {
   status: AcceptLinkStatus;
+  errors?: AcceptLinkError[];
+  ids?: {
+    user_id: string;
+    link_user_id: string;
+  };
 };
+
+function isAcceptLinkError(value: unknown): value is AcceptLinkError {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "operation" in value &&
+    typeof value.operation === "string" &&
+    "code" in value &&
+    (typeof value.code === "string" || value.code === null) &&
+    "message" in value &&
+    typeof value.message === "string" &&
+    (!("hint" in value) ||
+      typeof value.hint === "string" ||
+      value.hint === null)
+  );
+}
 
 function isAcceptLinkResponse(value: unknown): value is AcceptLinkResponse {
   if (typeof value !== "object" || value === null || !("status" in value)) {
     return false;
   }
 
-  return (
+  const validStatus =
     value.status === "linked" ||
     value.status === "already-linked" ||
     value.status === "self" ||
     value.status === "invalid" ||
     value.status === "error" ||
-    value.status === "unauthorized"
+    value.status === "unauthorized";
+  const validIds =
+    !("ids" in value) ||
+    (typeof value.ids === "object" &&
+      value.ids !== null &&
+      "user_id" in value.ids &&
+      typeof value.ids.user_id === "string" &&
+      "link_user_id" in value.ids &&
+      typeof value.ids.link_user_id === "string");
+
+  return (
+    validStatus &&
+    validIds &&
+    (!("errors" in value) ||
+      (Array.isArray(value.errors) && value.errors.every(isAcceptLinkError)))
   );
 }
 
@@ -41,6 +83,7 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
   const router = useRouter();
   const requestKeyRef = useRef<string | null>(null);
   const [attempt, setAttempt] = useState(0);
+  const [errorDetails, setErrorDetails] = useState<string | null>(null);
   const [status, setStatus] = useState<LinkStatus>(
     ownerId && userIdPattern.test(ownerId) ? "loading" : "invalid"
   );
@@ -84,13 +127,33 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
         }
 
         if (!response.ok || result.status === "error") {
+          const issues = result.errors ?? [];
+          const issueDetails = issues.map(
+            (issue) =>
+              `${issue.operation} (${issue.code ?? "unknown"}): ${issue.message}${
+                issue.hint ? ` Hint: ${issue.hint}` : ""
+              }`
+          );
+          const idDetails = result.ids
+            ? [
+                `user_id (QR owner): ${result.ids.user_id}`,
+                `link_user_id (signed-in user): ${result.ids.link_user_id}`,
+              ]
+            : [];
+          setErrorDetails(
+            [...idDetails, ...issueDetails].join("\n") || null
+          );
           setStatus("error");
           return;
         }
 
+        setErrorDetails(null);
         setStatus(result.status);
       } catch (error) {
         console.error("Failed to complete the member link:", error);
+        setErrorDetails(
+          error instanceof Error ? error.message : "Unexpected network error."
+        );
         setStatus("error");
       }
     };
@@ -131,7 +194,7 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
           : status === "invalid"
             ? "This link is invalid. Ask the account owner to share a new QR code."
             : status === "error"
-              ? "We couldn’t create this member link. Please try again."
+              ? errorDetails ?? "We couldn’t create this member link. Please try again."
               : "Please wait while we connect you with this account.";
 
   return (
@@ -154,6 +217,14 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
         <p className="mt-3 text-sm leading-6 text-slate-600 dark:text-[#AAA3BB]">
           {message}
         </p>
+        {status === "error" && errorDetails && (
+          <pre
+            className="mt-4 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-xl bg-red-50 p-3 text-left text-xs text-red-800 dark:bg-red-950/40 dark:text-red-200"
+            role="alert"
+          >
+            {errorDetails}
+          </pre>
+        )}
 
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           {status === "error" && (
@@ -161,6 +232,7 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
               type="button"
               onClick={() => {
                 requestKeyRef.current = null;
+                setErrorDetails(null);
                 setStatus("loading");
                 setAttempt((currentAttempt) => currentAttempt + 1);
               }}
