@@ -1,0 +1,311 @@
+
+/**
+ * SUPABASE DATABASE TYPES
+ *
+ * These types represent the actual Supabase database.
+ *
+ * Rules:
+ * - UUID = string
+ * - TIMESTAMPTZ = string
+ * - JSONB = Json
+ * - Nullable database columns use | null
+ * - Generated columns cannot be inserted or updated.
+ * - Keep these types synchronized with Supabase.
+ */
+
+// JSONB data
+export type Json =
+  | string
+  | number
+  | boolean
+  | null
+  | { [key: string]: Json | undefined }
+  | Json[];
+
+// Reusable table structure
+type Table<Row, Insert, Update> = {
+  Row: Row;
+  Insert: Insert;
+  Update: Update;
+};
+
+// ======================================================
+// DATABASE TABLES
+// ======================================================
+
+export type Database = {
+  public: {
+    Tables: {
+
+      // User profiles
+      profiles: Table<
+        {
+          id: string;
+          user_id: string;
+          email: string;
+          phone_number: string | null;
+          full_name: string;
+          created_at: string;
+          updated_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          email: string;
+          phone_number?: string | null;
+          full_name: string;
+          created_at?: string;
+          updated_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          email?: string;
+          phone_number?: string | null;
+          full_name?: string;
+          created_at?: string;
+          updated_at?: string;
+        }
+      >;
+
+      // Conversations and their message content
+      conversations: Table<
+        {
+          id: string;
+          created_at: string;
+          updated_at: string;
+          conversation_id: string | null;
+          sender_id: string | null;
+          content: string | null;
+          attachments: Json;
+          is_read: boolean;
+        },
+        {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+          conversation_id?: never;
+          sender_id?: string | null;
+          content?: string | null;
+          attachments?: Json;
+          is_read?: boolean;
+        },
+        {
+          id?: string;
+          created_at?: string;
+          updated_at?: string;
+          conversation_id?: never;
+          sender_id?: string | null;
+          content?: string | null;
+          attachments?: Json;
+          is_read?: boolean;
+        }
+      >;
+
+      // Users participating in conversations
+      conversation_members: Table<
+        {
+          id: string;
+          conversation_id: string;
+          user_id: string;
+          created_at: string;
+        },
+        {
+          id?: string;
+          conversation_id: string;
+          user_id: string;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          conversation_id?: string;
+          user_id?: string;
+          created_at?: string;
+        }
+      >;
+
+      // Group conversation details
+      conversation_groups: Table<
+        {
+          id: string;
+          conversation_id: string;
+          name: string;
+          description: string | null;
+          created_by: string;
+          created_at: string;
+        },
+        {
+          id: string;
+          conversation_id?: never;
+          name: string;
+          description?: string | null;
+          created_by: string;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          conversation_id?: never;
+          name?: string;
+          description?: string | null;
+          created_by?: string;
+          created_at?: string;
+        }
+      >;
+
+      // User connections or links
+      links: Table<
+        {
+          id: string;
+          user_id: string;
+          link_user_id: string;
+          created_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          link_user_id: string;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          link_user_id?: string;
+          created_at?: string;
+        }
+      >;
+
+      // User online presence
+      user_presence: Table<
+        {
+          user_id: string;
+          last_seen: string;
+          updated_at: string;
+        },
+        {
+          user_id: string;
+          last_seen?: string;
+          updated_at?: string;
+        },
+        {
+          user_id?: string;
+          last_seen?: string;
+          updated_at?: string;
+        }
+      >;
+
+      // Messages sent by the admin
+      admin_message: Table<
+        {
+          id: string;
+          content: string | null;
+          attachments: Json;
+          created_at: string;
+        },
+        {
+          id?: string;
+          content?: string | null;
+          attachments?: Json;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          content?: string | null;
+          attachments?: Json;
+          created_at?: string;
+        }
+      >;
+
+      // Admin messages assigned to individual users
+      admin_message_users: Table<
+        {
+          id: string;
+          admin_message_id: string;
+          content: string | null;
+          attachments: Json;
+          user_id: string;
+          is_read: boolean;
+          created_at: string;
+        },
+        {
+          id?: string;
+          admin_message_id: string;
+          content?: string | null;
+          attachments?: Json;
+          user_id: string;
+          is_read?: boolean;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          admin_message_id?: string;
+          content?: string | null;
+          attachments?: Json;
+          user_id?: string;
+          is_read?: boolean;
+          created_at?: string;
+        }
+      >;
+    };
+
+    Views: Record<string, never>;
+    Functions: Record<string, never>;
+    Enums: Record<string, never>;
+    CompositeTypes: Record<string, never>;
+  };
+};
+
+// ======================================================
+// REUSABLE TYPES
+// ======================================================
+
+// Get a table's Row, Insert, or Update type.
+export type Tables<
+  Name extends keyof Database["public"]["Tables"]
+> = Database["public"]["Tables"][Name]["Row"];
+
+export type TablesInsert<
+  Name extends keyof Database["public"]["Tables"]
+> = Database["public"]["Tables"][Name]["Insert"];
+
+export type TablesUpdate<
+  Name extends keyof Database["public"]["Tables"]
+> = Database["public"]["Tables"][Name]["Update"];
+
+// ======================================================
+// EASY TABLE TYPE NAMES
+// ======================================================
+
+export type Profile = Tables<"profiles">;
+export type Conversation = Tables<"conversations">;
+export type ConversationMember = Tables<"conversation_members">;
+export type ConversationGroup = Tables<"conversation_groups">;
+export type UserLink = Tables<"links">;
+export type UserPresence = Tables<"user_presence">;
+export type AdminMessage = Tables<"admin_message">;
+export type AdminMessageUser = Tables<"admin_message_users">;
+
+// ======================================================
+// INSERT TYPES
+// ======================================================
+
+export type ProfileInsert = TablesInsert<"profiles">;
+export type ConversationInsert = TablesInsert<"conversations">;
+export type ConversationMemberInsert = TablesInsert<"conversation_members">;
+export type ConversationGroupInsert = TablesInsert<"conversation_groups">;
+export type UserLinkInsert = TablesInsert<"links">;
+export type UserPresenceInsert = TablesInsert<"user_presence">;
+export type AdminMessageInsert = TablesInsert<"admin_message">;
+export type AdminMessageUserInsert = TablesInsert<"admin_message_users">;
+
+// ======================================================
+// UPDATE TYPES
+// ======================================================
+
+export type ProfileUpdate = TablesUpdate<"profiles">;
+export type ConversationUpdate = TablesUpdate<"conversations">;
+export type ConversationMemberUpdate = TablesUpdate<"conversation_members">;
+export type ConversationGroupUpdate = TablesUpdate<"conversation_groups">;
+export type UserLinkUpdate = TablesUpdate<"links">;
+export type UserPresenceUpdate = TablesUpdate<"user_presence">;
+export type AdminMessageUpdate = TablesUpdate<"admin_message">;
+export type AdminMessageUserUpdate = TablesUpdate<"admin_message_users">;
