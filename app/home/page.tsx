@@ -32,6 +32,29 @@ function parseMemberProfiles(data: unknown): MemberProfile[] {
   return members;
 }
 
+function parseLinkedUserIds(data: unknown): string[] {
+  if (!Array.isArray(data)) {
+    throw new Error("The links query returned an invalid response.");
+  }
+
+  const userIds: string[] = [];
+
+  for (const link of data) {
+    if (
+      typeof link !== "object" ||
+      link === null ||
+      !("link_user_id" in link) ||
+      typeof link.link_user_id !== "string"
+    ) {
+      throw new Error("The links query returned invalid link data.");
+    }
+
+    userIds.push(link.link_user_id);
+  }
+
+  return [...new Set(userIds)];
+}
+
 export default function HomePage() {
   return (
     <Suspense fallback={<HomeLoading />}>
@@ -72,10 +95,37 @@ async function AuthenticatedHome() {
 
       if (queryError) throw queryError;
       return parseMemberProfiles(data ?? []);
-    } catch (memberError) {
-      console.error("Failed to get members:", memberError);
-      throw memberError;
+    } catch (rpcError) {
+      console.error(
+        "Failed to load members with getMembers; trying links and profiles:",
+        rpcError
+      );
     }
+
+    const { data: linkData, error: linksError } = await supabase
+      .from("links")
+      .select("link_user_id")
+      .eq("user_id", userId);
+
+    if (linksError) {
+      console.error("Failed to load linked user IDs:", linksError);
+      throw linksError;
+    }
+
+    const linkedUserIds = parseLinkedUserIds(linkData ?? []);
+    if (linkedUserIds.length === 0) return [];
+
+    const { data: profileData, error: profilesError } = await supabase
+      .from("profiles")
+      .select("user_id, email, full_name")
+      .in("user_id", linkedUserIds);
+
+    if (profilesError) {
+      console.error("Failed to load linked profiles:", profilesError);
+      throw profilesError;
+    }
+
+    return parseMemberProfiles(profileData ?? []);
   };
 
   try {
