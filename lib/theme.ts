@@ -24,6 +24,10 @@ export function subscribeToTheme(onChange: () => void) {
 
 export function setAppTheme(theme: AppTheme) {
   document.documentElement.dataset.theme = theme;
-  window.localStorage.setItem("servenext-theme", theme);
+  try {
+    window.localStorage.setItem("servenext-theme", theme);
+  } catch {
+    // The theme remains active until the page is closed.
+  }
   window.dispatchEvent(new Event(themeChangeEvent));
 }

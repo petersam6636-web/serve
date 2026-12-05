@@ -1,6 +1,35 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
+import type { MemberProfile } from "@/types";
+import ChatHomePage from "./HomePage";
+import type { ChatUser } from "./chat.types";
+
+function isMemberProfile(value: unknown): value is MemberProfile {
+  if (typeof value !== "object" || value === null) return false;
+
+  return (
+    "user_id" in value &&
+    typeof value.user_id === "string" &&
+    "full_name" in value &&
+    typeof value.full_name === "string" &&
+    "email" in value &&
+    typeof value.email === "string"
+  );
+}
+
+function parseMemberProfiles(data: unknown): MemberProfile[] {
+  if (!Array.isArray(data)) {
+    throw new Error("The getMembers RPC returned an invalid response.");
+  }
+
+  const members = data.filter(isMemberProfile);
+  if (members.length !== data.length) {
+    throw new Error("The getMembers RPC returned invalid member data.");
+  }
+
+  return members;
+}
 
 export default function HomePage() {
   return (
@@ -14,14 +43,9 @@ function HomeLoading() {
   return (
     <main
       aria-busy="true"
-      className="min-h-screen bg-[var(--auth-page,#f8f7fc)] px-6 py-12 text-[var(--auth-text,#191329)]"
+      className="flex min-h-[100dvh] items-center justify-center bg-[#F8F7FC] text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]"
     >
-      <section
-        aria-label="Loading your home page"
-        className="mx-auto max-w-3xl rounded-3xl border border-[var(--auth-border,#e8e2f0)] bg-[var(--auth-surface,#fff)] p-8 shadow-sm"
-      >
-        <p className="text-sm opacity-70">Loading your account...</p>
-      </section>
+      <p className="text-sm opacity-70">Loading your conversations...</p>
     </main>
   );
 }
@@ -35,19 +59,44 @@ async function AuthenticatedHome() {
 
   if (error || !user) redirect("/");
 
+  let members: MemberProfile[] = [];
+  let membersError: string | null = null;
+
+  const getMembers = async (userId: string): Promise<MemberProfile[]> => {
+    try {
+      const { data, error: queryError } = await supabase.rpc("getMembers", {
+        p_user_id: userId,
+      });
+
+      if (queryError) throw queryError;
+      return parseMemberProfiles(data ?? []);
+    } catch (memberError) {
+      console.error("Failed to get members:", memberError);
+      throw memberError;
+    }
+  };
+
+  try {
+    members = await getMembers(user.id);
+  } catch {
+    membersError = "We couldn’t load your linked members. Please try again.";
+  }
+
+  const metadataName = user.user_metadata?.full_name;
+  const currentUser: ChatUser = {
+    id: user.id,
+    name:
+      typeof metadataName === "string" && metadataName.trim()
+        ? metadataName.trim()
+        : user.email ?? "You",
+  };
+
   return (
-    <main className="min-h-screen bg-[var(--auth-page,#f8f7fc)] px-6 py-12 text-[var(--auth-text,#191329)]">
-      <section className="mx-auto max-w-3xl rounded-3xl border border-[var(--auth-border,#e8e2f0)] bg-[var(--auth-surface,#fff)] p-8 shadow-sm">
-        <p className="text-sm opacity-70">Signed in as</p>
-        <h1 className="mt-2 text-2xl font-semibold">{user.email}</h1>
-        <p className="mt-3 text-sm opacity-70">
-          Your home page is ready. More features can be added here later.
-        </p>
-      </section>
-      <style>{`
-        html[data-theme="dark"] main { --auth-page:#090714; --auth-surface:#151225; --auth-text:#f5f3ff; --auth-border:#302844; }
-        body { background:var(--auth-page,#f8f7fc); }
-      `}</style>
-    </main>
+    <ChatHomePage
+      authenticatedUserId={user.id}
+      currentUser={currentUser}
+      members={members}
+      membersError={membersError}
+    />
   );
 }

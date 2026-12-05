@@ -16,6 +16,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [googleLoading, setGoogleLoading] = useState(false);
   const [message, setMessage] = useState("");
   const [isError, setIsError] = useState(false);
 
@@ -85,6 +86,33 @@ export default function RegisterPage() {
     }
   }
 
+  async function handleGoogleSignIn() {
+    setLoading(true);
+    setGoogleLoading(true);
+    setMessage("");
+    setIsError(false);
+
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/auth/callback`,
+        },
+      });
+      if (error) throw error;
+    } catch (error) {
+      setIsError(true);
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "We couldn’t sign in with Google. Please try again."
+      );
+    } finally {
+      setLoading(false);
+      setGoogleLoading(false);
+    }
+  }
+
   return (
     <main className="auth-page">
       <section aria-labelledby="auth-title" className="auth-card">
@@ -126,6 +154,42 @@ export default function RegisterPage() {
           >
             Create account
           </button>
+        </div>
+
+        <div className="auth-social">
+          <button
+            className="auth-google-button"
+            disabled={loading}
+            onClick={handleGoogleSignIn}
+            type="button"
+          >
+            {googleLoading ? (
+              <span aria-hidden="true" className="auth-spinner" />
+            ) : (
+              <svg aria-hidden="true" height="18" viewBox="0 0 48 48" width="18">
+                <path
+                  d="M43.6 24.5c0-1.4-.1-2.8-.4-4.1H24v7.8h11c-.5 2.5-2 4.6-4.2 6v5h6.8c4-3.7 6-9.1 6-14.7z"
+                  fill="#4285F4"
+                />
+                <path
+                  d="M24 44c5.4 0 10-1.8 13.3-4.8l-6.8-5.3c-1.8 1.2-4 1.9-6.5 1.9-5 0-9.2-3.4-10.7-8H6.3v5.5C9.6 39.6 16.3 44 24 44z"
+                  fill="#34A853"
+                />
+                <path
+                  d="M13.3 27.8c-.4-1.2-.7-2.5-.7-3.8s.3-2.6.7-3.8v-5.5H6.3C4.8 17.6 4 20.7 4 24s.8 6.4 2.3 9.3l7-5.5z"
+                  fill="#FBBC05"
+                />
+                <path
+                  d="M24 12.4c2.9 0 5.4 1 7.4 2.9l5.8-5.8C33.9 6.3 29.4 4 24 4 16.3 4 9.6 8.4 6.3 14.7l7 5.5c1.5-4.5 5.7-7.8 10.7-7.8z"
+                  fill="#EA4335"
+                />
+              </svg>
+            )}
+            {googleLoading ? "Connecting to Google..." : "Continue with Google"}
+          </button>
+          <div className="auth-divider">
+            <span>or continue with email</span>
+          </div>
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit}>
@@ -333,10 +397,54 @@ export default function RegisterPage() {
           color: var(--auth-text);
           box-shadow: 0 1px 5px rgb(28 17 51 / 10%);
         }
+        .auth-social {
+          display: grid;
+          gap: 17px;
+          margin-top: 20px;
+        }
+        .auth-google-button {
+          display: flex;
+          width: 100%;
+          min-height: 48px;
+          align-items: center;
+          justify-content: center;
+          gap: 10px;
+          border: 1px solid var(--auth-border);
+          border-radius: 12px;
+          background: var(--auth-surface);
+          color: var(--auth-text);
+          cursor: pointer;
+          font: inherit;
+          font-size: 13px;
+          font-weight: 650;
+          transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
+        }
+        .auth-google-button:not(:disabled):hover {
+          border-color: var(--auth-primary);
+          background: var(--auth-soft);
+        }
+        .auth-google-button:disabled {
+          cursor: wait;
+          opacity: 0.7;
+        }
+        .auth-divider {
+          display: flex;
+          align-items: center;
+          gap: 12px;
+          color: var(--auth-muted);
+          font-size: 11px;
+        }
+        .auth-divider::before,
+        .auth-divider::after {
+          height: 1px;
+          flex: 1;
+          background: var(--auth-border);
+          content: "";
+        }
         .auth-form {
           display: grid;
           gap: 17px;
-          margin-top: 23px;
+          margin-top: 0;
         }
         .auth-field {
           display: grid;
@@ -494,7 +602,7 @@ export default function RegisterPage() {
           }
         }
         @media (prefers-reduced-motion: reduce) {
-          .auth-tab, .auth-field input, .auth-submit {
+          .auth-tab, .auth-field input, .auth-submit, .auth-google-button {
             transition: none;
           }
           .auth-spinner {

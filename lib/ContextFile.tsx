@@ -9,15 +9,12 @@ export default function ContextFile({
   children: ReactNode;
 }) {
   const [authenticatedId, setAuthenticatedId] = useState<string | null>(null);
-  const [authorizationPasswordReady, setAuthorizationPasswordReady] =
-    useState(false);
 
   return (
     <appContext.Provider
       value={{
         authenticatedId,
         setAuthenticatedId,
-        authorizationPasswordReady,
       }}
     >
       {children}

@@ -29,6 +29,21 @@ type Table<Row, Insert, Update> = {
   Update: Update;
 };
 
+type ProfileRow = {
+  id: string;
+  user_id: string;
+  email: string;
+  phone_number: string | null;
+  full_name: string;
+  created_at: string;
+  updated_at: string;
+};
+
+export type MemberProfile = Pick<
+  ProfileRow,
+  "user_id" | "email" | "full_name"
+>;
+
 // ======================================================
 // DATABASE TABLES
 // ======================================================
@@ -39,15 +54,7 @@ export type Database = {
 
       // User profiles
       profiles: Table<
-        {
-          id: string;
-          user_id: string;
-          email: string;
-          phone_number: string | null;
-          full_name: string;
-          created_at: string;
-          updated_at: string;
-        },
+        ProfileRow,
         {
           id?: string;
           user_id: string;
@@ -248,7 +255,14 @@ export type Database = {
     };
 
     Views: Record<string, never>;
-    Functions: Record<string, never>;
+    Functions: {
+      getMembers: {
+        Args: {
+          p_user_id: string;
+        };
+        Returns: MemberProfile[];
+      };
+    };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
   };
