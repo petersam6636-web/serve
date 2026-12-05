@@ -4,14 +4,14 @@ import {
   useEffect,
   useMemo,
   useState,
-  useSyncExternalStore,
 } from "react";
+import { useRouter } from "next/navigation";
 import useApp from "@/lib/useApp";
+import { supabase } from "@/lib/supabase-client.js";
 import {
-  getServerThemeSnapshot,
   getThemeSnapshot,
-  setAppTheme,
   subscribeToTheme,
+  setAppTheme,
 } from "@/lib/theme";
 
 import LeftPanel from "./LeftPanel";
@@ -38,8 +38,10 @@ export default function HomePage({
   currentUser,
   members,
   membersError,
+  initialTheme,
 }: HomePageProps) {
   const { setAuthenticatedId } = useApp();
+  const router = useRouter();
 
   const chats: ChatListItem[] = useMemo(
     () =>
@@ -67,18 +69,21 @@ export default function HomePage({
   const [activeView, setActiveView] =
     useState<ChatView>("conversation");
 
-  const theme = useSyncExternalStore(
-    subscribeToTheme,
-    getThemeSnapshot,
-    getServerThemeSnapshot
-  );
+  const [theme, setTheme] = useState<ChatTheme>(initialTheme);
 
   const [preferences, setPreferences] =
     useState<ChatPreferences>(DEFAULT_PREFERENCES);
+  const [isSigningOut, setIsSigningOut] = useState(false);
+  const [signOutError, setSignOutError] = useState<string | null>(null);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
   }, [authenticatedUserId, setAuthenticatedId]);
+
+  useEffect(() => {
+    const syncTheme = () => setTheme(getThemeSnapshot());
+    return subscribeToTheme(syncTheme);
+  }, []);
 
   // ==========================================
   // RESTORE LOCAL CHAT PREFERENCES
@@ -172,6 +177,24 @@ export default function HomePage({
     setAppTheme(nextTheme);
   };
 
+  const handleSignOut = async () => {
+    setIsSigningOut(true);
+    setSignOutError(null);
+
+    try {
+      const { error } = await supabase.auth.signOut();
+      if (error) throw error;
+
+      setAuthenticatedId(null);
+      router.replace("/");
+    } catch (error) {
+      console.error("Failed to sign out:", error);
+      setSignOutError("Could not sign out. Please try again.");
+    } finally {
+      setIsSigningOut(false);
+    }
+  };
+
   // ==========================================
   // CHAT PREFERENCES
   // ==========================================
@@ -263,6 +286,9 @@ export default function HomePage({
             onBack={handleBack}
             onThemeChange={handleThemeChange}
             onPreferencesChange={handlePreferencesChange}
+            onSignOut={handleSignOut}
+            isSigningOut={isSigningOut}
+            signOutError={signOutError}
           />
         </section>
       </div>

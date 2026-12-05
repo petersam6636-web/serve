@@ -1,9 +1,10 @@
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import type { MemberProfile } from "@/types";
 import ChatHomePage from "./HomePage";
-import type { ChatUser } from "./chat.types";
+import type { ChatTheme, ChatUser } from "./chat.types";
 
 function isMemberProfile(value: unknown): value is MemberProfile {
   if (typeof value !== "object" || value === null) return false;
@@ -51,6 +52,7 @@ function HomeLoading() {
 }
 
 async function AuthenticatedHome() {
+  const cookieStore = await cookies();
   const supabase = await createSupabaseServerClient();
   const {
     data: { user },
@@ -90,6 +92,10 @@ async function AuthenticatedHome() {
         ? metadataName.trim()
         : user.email ?? "You",
   };
+  const initialTheme: ChatTheme =
+    cookieStore.get("servenext-theme")?.value === "dark"
+      ? "dark"
+      : "light";
 
   return (
     <ChatHomePage
@@ -97,6 +103,7 @@ async function AuthenticatedHome() {
       currentUser={currentUser}
       members={members}
       membersError={membersError}
+      initialTheme={initialTheme}
     />
   );
 }

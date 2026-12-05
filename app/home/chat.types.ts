@@ -45,5 +45,6 @@ export interface HomePageProps {
   currentUser: ChatUser;
   members: MemberProfile[];
   membersError: string | null;
+  initialTheme: ChatTheme;
 }
 

@@ -249,21 +249,7 @@ export default function LeftPanel({
             size="small"
           />
 
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold">
-              {currentUser.name}
-            </p>
 
-            <p
-              className={`text-xs ${
-                isDark
-                  ? "text-emerald-200/60"
-                  : "text-slate-500"
-              }`}
-            >
-              Your account
-            </p>
-          </div>
 
           <span
             className="h-2.5 w-2.5 rounded-full bg-emerald-500"

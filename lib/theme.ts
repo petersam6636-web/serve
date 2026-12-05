@@ -7,10 +7,6 @@ export function getThemeSnapshot(): AppTheme {
   return document.documentElement.dataset.theme === "dark" ? "dark" : "light";
 }
 
-export function getServerThemeSnapshot(): AppTheme {
-  return "light";
-}
-
 export function subscribeToTheme(onChange: () => void) {
   if (typeof window === "undefined") return () => {};
 
@@ -24,6 +20,8 @@ export function subscribeToTheme(onChange: () => void) {
 
 export function setAppTheme(theme: AppTheme) {
   document.documentElement.dataset.theme = theme;
+  const secure = window.location.protocol === "https:" ? "; Secure" : "";
+  document.cookie = `servenext-theme=${theme}; Path=/; Max-Age=31536000; SameSite=Lax${secure}`;
   try {
     window.localStorage.setItem("servenext-theme", theme);
   } catch {

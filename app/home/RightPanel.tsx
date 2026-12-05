@@ -23,6 +23,7 @@ import {
   Check,
   CheckCheck,
   Lock,
+  LogOut,
 } from "lucide-react";
 
 import type {
@@ -63,6 +64,12 @@ interface RightPanelProps {
   onPreferencesChange: (
     preferences: ChatPreferences
   ) => void;
+
+  onSignOut: () => void;
+
+  isSigningOut: boolean;
+
+  signOutError: string | null;
 }
 
 type PreferenceKey = keyof ChatPreferences;
@@ -201,6 +208,9 @@ export default function RightPanel({
   onSendMessage,
   onThemeChange,
   onPreferencesChange,
+  onSignOut,
+  isSigningOut,
+  signOutError,
 }: RightPanelProps) {
   const isDark = theme === "dark";
 
@@ -543,6 +553,45 @@ export default function RightPanel({
                   conversation membership.
                 </p>
               </div>
+            </section>
+
+            <section
+              className={`rounded-2xl border p-5 ${
+                isDark
+                  ? "border-[#302844] bg-[#151225]"
+                  : "border-slate-200 bg-white"
+              }`}
+            >
+              <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-center">
+                <div>
+                  <h3 className="text-sm font-bold">
+                    Sign out
+                  </h3>
+                  <p className={`mt-1 text-xs ${subtleText}`}>
+                    Sign out of your ServeNext account on this device.
+                  </p>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  disabled={isSigningOut}
+                  className={`inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border px-4 py-2.5 text-sm font-semibold transition disabled:cursor-not-allowed disabled:opacity-60 ${
+                    isDark
+                      ? "border-red-900/50 bg-red-950/30 text-red-300 hover:bg-red-950/60"
+                      : "border-red-200 bg-red-50 text-red-700 hover:bg-red-100"
+                  }`}
+                >
+                  <LogOut size={17} />
+                  {isSigningOut ? "Signing out..." : "Sign out"}
+                </button>
+              </div>
+
+              {signOutError && (
+                <p className="mt-3 text-sm text-red-600" role="alert">
+                  {signOutError}
+                </p>
+              )}
             </section>
           </div>
         </div>
