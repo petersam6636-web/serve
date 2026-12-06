@@ -1463,7 +1463,7 @@ export default function RightPanel({
 
       <div
         ref={messagesViewportRef}
-        className={`relative min-h-0 flex-1 select-none overflow-y-auto px-4 py-6 md:px-8 ${
+        className={`chat-messages-scrollbar relative min-h-0 flex-1 select-none overflow-y-auto px-4 py-6 md:px-8 ${
           isDark
             ? "bg-[#090714]"
             : "bg-[#F8F7FC]"

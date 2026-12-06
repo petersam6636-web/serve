@@ -20,6 +20,44 @@
   animation: chat-pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+@media (min-width: 768px) {
+  .chat-messages-scrollbar {
+    scrollbar-width: thin;
+    scrollbar-color: #c4b5fd transparent;
+  }
+
+  .chat-messages-scrollbar::-webkit-scrollbar {
+    width: 10px;
+  }
+
+  .chat-messages-scrollbar::-webkit-scrollbar-track {
+    background: transparent;
+  }
+
+  .chat-messages-scrollbar::-webkit-scrollbar-thumb {
+    border: 2px solid transparent;
+    border-radius: 9999px;
+    background-color: #c4b5fd;
+    background-clip: padding-box;
+  }
+
+  .chat-messages-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: #7c3aed;
+  }
+
+  [data-theme="dark"] .chat-messages-scrollbar {
+    scrollbar-color: #7c3aed transparent;
+  }
+
+  [data-theme="dark"] .chat-messages-scrollbar::-webkit-scrollbar-thumb {
+    background-color: #7c3aed;
+  }
+
+  [data-theme="dark"] .chat-messages-scrollbar::-webkit-scrollbar-thumb:hover {
+    background-color: #a78bfa;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .chat-pop-in {
     animation: none;
