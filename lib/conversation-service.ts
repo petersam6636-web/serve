@@ -159,17 +159,28 @@ async function hydrateMessageDeletionFlags(
     throw new Error(formatSupabaseError(error));
   }
 
-  const flagsById = new Map(
-    (data ?? []).map((row) => [
-      row.id,
-      { user_delete: row.user_delete, link_delete: row.link_delete },
-    ])
-  );
+  const flagsById = new Map<
+    string,
+    { user_delete: boolean; link_delete: boolean }
+  >();
 
-  return messages.map((message) => ({
-    ...message,
-    ...flagsById.get(message.id),
-  }));
+  for (const row of data ?? []) {
+    flagsById.set(row.id, {
+      user_delete: row.user_delete,
+      link_delete: row.link_delete,
+    });
+  }
+
+  return messages.map((message) => {
+    const flags = flagsById.get(message.id);
+    if (!flags) return message;
+
+    return {
+      ...message,
+      user_delete: flags.user_delete,
+      link_delete: flags.link_delete,
+    };
+  });
 }
 
 export async function getConversation(
