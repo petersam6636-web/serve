@@ -31,6 +31,7 @@ export interface ChatInputPayload {
 
 export interface ChatInputProps {
   onSend: (payload: ChatInputPayload) => void | Promise<void>;
+  theme?: "light" | "dark";
   placeholder?: string;
   disabled?: boolean;
   isSending?: boolean;
@@ -114,12 +115,14 @@ function getFileIcon(file: File) {
 
 export default function ChatInput({
   onSend,
+  theme = "light",
   placeholder = "Message...",
   disabled = false,
   isSending = false,
   maxAttachments = 10,
   onSendError,
 }: ChatInputProps) {
+  const isDark = theme === "dark";
   const [content, setContent] = useState("");
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -337,22 +340,19 @@ export default function ChatInput({
             <div
               role="menu"
               aria-label="Choose an attachment"
-              className="
-                absolute bottom-[calc(100%+12px)] left-0 z-50
+              className={`absolute bottom-[calc(100%+12px)] left-0 z-50
                 w-[280px] max-w-[calc(100vw-32px)]
-                overflow-hidden rounded-2xl
-                bg-white p-2
+                overflow-hidden rounded-2xl p-2
                 shadow-[0_12px_45px_rgba(0,0,0,0.16)]
-                ring-1 ring-black/[0.06]
-                dark:bg-[#262626]
-                dark:shadow-[0_12px_45px_rgba(0,0,0,0.4)]
-                dark:ring-white/[0.08]
-                animate-in fade-in slide-in-from-bottom-2
-                duration-150
-              "
+                ring-1 animate-in fade-in slide-in-from-bottom-2
+                duration-150 ${
+                isDark
+                  ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
+                  : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
+              }`}
             >
               <div className="px-3 pb-2 pt-2">
-                <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                <p className={`text-xs font-semibold ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   ATTACH FILES
                 </p>
               </div>
@@ -373,34 +373,32 @@ export default function ChatInput({
                       onClick={() =>
                         openFilePicker(option.type)
                       }
-                      className="
-                        flex w-full items-center gap-3
+                      className={`flex w-full items-center gap-3
                         rounded-xl px-3 py-3 text-left
-                        transition-colors
-                        hover:bg-neutral-100
-                        disabled:cursor-not-allowed
-                        disabled:opacity-40
-                        dark:hover:bg-white/[0.07]
-                      "
+                        transition-colors disabled:cursor-not-allowed
+                        disabled:opacity-40 ${
+                        isDark
+                          ? "hover:bg-white/[0.07]"
+                          : "hover:bg-[#F1EDFA]"
+                      }`}
                     >
                       <div
-                        className="
-                          flex size-10 shrink-0 items-center
-                          justify-center rounded-xl
-                          bg-neutral-100 text-neutral-700
-                          dark:bg-white/[0.08]
-                          dark:text-neutral-200
-                        "
+                        className={`flex size-10 shrink-0 items-center
+                          justify-center rounded-xl ${
+                          isDark
+                            ? "bg-white/[0.08] text-[#C4B5FD]"
+                            : "bg-[#F1EDFA] text-[#7C3AED]"
+                        }`}
                       >
                         <Icon size={19} strokeWidth={1.8} />
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-neutral-900 dark:text-white">
+                        <p className={`text-sm font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
                           {option.label}
                         </p>
 
-                        <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                        <p className={`mt-0.5 text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                           {option.description}
                         </p>
                       </div>
@@ -410,7 +408,7 @@ export default function ChatInput({
               </div>
 
               <div className="px-3 pb-2 pt-2">
-                <p className="text-[11px] text-neutral-400">
+                <p className={`text-[11px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                   Up to {maxAttachments} attachments
                 </p>
               </div>
@@ -422,14 +420,13 @@ export default function ChatInput({
           ====================================== */}
 
           <div
-            className="
-              w-full overflow-visible
-              rounded-[28px]
-              bg-[#f4f4f4] dark:bg-[#303030]
+            className={`w-full overflow-visible rounded-[28px]
               shadow-[0_2px_12px_rgba(0,0,0,0.035)]
-              dark:shadow-[0_2px_14px_rgba(0,0,0,0.16)]
-              transition-colors duration-200
-            "
+              transition-colors duration-200 ${
+              isDark
+                ? "bg-[#151225] shadow-black/20 ring-1 ring-[#302844]"
+                : "bg-[#F1EDFA] shadow-[#191329]/[0.04] ring-1 ring-[#E8E2F0]"
+            }`}
           >
 
             {/* ATTACHMENT PREVIEWS */}
@@ -442,23 +439,27 @@ export default function ChatInput({
                   return (
                     <div
                       key={`${file.name}-${file.lastModified}-${file.size}`}
-                      className="
-                        group flex max-w-[220px] items-center
-                        gap-2 rounded-2xl
-                        bg-black/[0.045] px-3 py-2
-                        dark:bg-white/[0.07]
-                      "
+                      className={`group flex max-w-[220px] items-center
+                        gap-2 rounded-2xl px-3 py-2 ${
+                        isDark
+                          ? "bg-white/[0.07]"
+                          : "bg-white/80"
+                      }`}
                     >
-                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-neutral-600 dark:bg-white/[0.09] dark:text-neutral-200">
+                      <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                        isDark
+                          ? "bg-white/[0.09] text-[#C4B5FD]"
+                          : "bg-[#F1EDFA] text-[#7C3AED]"
+                      }`}>
                         <Icon size={18} />
                       </div>
 
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-xs font-medium text-neutral-800 dark:text-neutral-100">
+                        <p className={`truncate text-xs font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
                           {file.name}
                         </p>
 
-                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                        <p className={`text-[10px] ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
                           {formatFileSize(file.size)}
                         </p>
                       </div>
@@ -469,15 +470,12 @@ export default function ChatInput({
                         onClick={() =>
                           removeAttachment(index)
                         }
-                        className="
-                          flex size-6 shrink-0 items-center
-                          justify-center rounded-full
-                          text-neutral-500
-                          transition-colors
-                          hover:bg-black/10 hover:text-neutral-900
-                          dark:hover:bg-white/10
-                          dark:hover:text-white
-                        "
+                        className={`flex size-6 shrink-0 items-center
+                          justify-center rounded-full transition-colors ${
+                          isDark
+                            ? "text-[#AAA3BB] hover:bg-white/10 hover:text-white"
+                            : "text-[#706B80] hover:bg-[#E8E2F0] hover:text-[#191329]"
+                        }`}
                       >
                         <X size={14} />
                       </button>
@@ -503,18 +501,14 @@ export default function ChatInput({
                 aria-haspopup="menu"
                 aria-expanded={menuOpen}
                 onClick={() => setMenuOpen((open) => !open)}
-                className="
-                  flex size-10 shrink-0 items-center
-                  justify-center rounded-full
-                  text-neutral-600
-                  transition-all duration-200
-                  hover:bg-black/[0.07]
-                  active:scale-95
-                  disabled:cursor-not-allowed
-                  disabled:opacity-30
-                  dark:text-neutral-200
-                  dark:hover:bg-white/[0.09]
-                "
+                className={`flex size-10 shrink-0 items-center
+                  justify-center rounded-full transition-all duration-200
+                  active:scale-95 disabled:cursor-not-allowed
+                  disabled:opacity-40 ${
+                  isDark
+                    ? "text-[#C4B5FD] hover:bg-white/[0.09]"
+                    : "text-[#7C3AED] hover:bg-[#E8E2F0]"
+                }`}
               >
                 <Plus
                   size={23}
@@ -538,22 +532,15 @@ export default function ChatInput({
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
                 aria-label="Write a message"
-                className="
-                  max-h-[200px] min-h-[40px]
-                  min-w-0 flex-1
-                  resize-none overflow-y-hidden
-                  border-0 bg-transparent
-                  px-1 py-[9px]
-                  text-[15px] leading-[22px]
-                  text-neutral-900
-                  outline-none ring-0
-                  placeholder:text-neutral-500
-                  focus:border-0 focus:outline-none focus:ring-0
-                  disabled:cursor-not-allowed
-                  disabled:opacity-60
-                  dark:text-neutral-100
-                  dark:placeholder:text-neutral-400
-                "
+                className={`max-h-[200px] min-h-[40px] min-w-0 flex-1
+                  resize-none overflow-y-hidden border-0 bg-transparent
+                  px-1 py-[9px] text-[15px] leading-[22px]
+                  outline-none ring-0 focus:border-0 focus:outline-none
+                  focus:ring-0 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  isDark
+                    ? "text-[#F5F3FF] placeholder:text-[#AAA3BB]"
+                    : "text-[#191329] placeholder:text-[#706B80]"
+                }`}
                 style={{
                   scrollbarWidth: "none",
                   msOverflowStyle: "none",
@@ -568,22 +555,15 @@ export default function ChatInput({
                 disabled={!canSend || busy}
                 aria-label="Send message"
                 title="Send message"
-                className="
-                  flex size-10 shrink-0 items-center
-                  justify-center rounded-full
-                  bg-neutral-900 text-white
-                  transition-all duration-200
-                  hover:scale-105 hover:bg-neutral-700
-                  active:scale-95
-                  disabled:cursor-not-allowed
-                  disabled:bg-neutral-300
-                  disabled:text-neutral-500
-                  disabled:hover:scale-100
-                  dark:bg-white dark:text-black
-                  dark:hover:bg-neutral-200
-                  dark:disabled:bg-white/[0.15]
-                  dark:disabled:text-neutral-500
-                "
+                className={`flex size-10 shrink-0 items-center
+                  justify-center rounded-full text-white
+                  transition-all duration-200 hover:scale-105
+                  active:scale-95 disabled:cursor-not-allowed
+                  disabled:hover:scale-100 ${
+                  isDark
+                    ? "bg-[#8B5CF6] hover:bg-[#A78BFA] disabled:bg-white/[0.12] disabled:text-[#AAA3BB]"
+                    : "bg-[#7C3AED] hover:bg-[#6D28D9] disabled:bg-[#E8E2F0] disabled:text-[#706B80]"
+                }`}
               >
                 {busy && (isSending || submitting) ? (
                   <LoaderCircle
@@ -643,10 +623,6 @@ export default function ChatInput({
         </div>
 
         {/* KEYBOARD HINT */}
-
-        <p className="mt-2 text-center text-[11px] text-neutral-400 dark:text-neutral-500">
-          Enter to send · Shift + Enter for a new line
-        </p>
 
       </div>
     </div>

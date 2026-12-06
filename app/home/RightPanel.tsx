@@ -857,8 +857,14 @@ export default function RightPanel({
               ))}
             </div>
           ) : messagesError ? (
-            <div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-600">
-              {messagesError}
+            <div
+              role="alert"
+              className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+            >
+              <p className="font-semibold">Could not load conversation</p>
+              <p className="mt-1 whitespace-pre-wrap break-words">
+                {messagesError}
+              </p>
             </div>
           ) : messages.length === 0 ? (
             <div className="flex flex-col items-center py-16 text-center">
@@ -1021,6 +1027,7 @@ export default function RightPanel({
             }`}
           >
             <ChatInput
+              theme={theme}
               onSend={async (payload) => {
                 if (!chat || !onSendMessage || isSending) return;
                 setIsSending(true);

@@ -18,6 +18,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function formatSupabaseError(error: unknown): string {
+  if (!isRecord(error)) {
+    return error instanceof Error ? error.message : String(error);
+  }
+
+  const message =
+    typeof error.message === "string" ? error.message : "Unknown Supabase error";
+  const code = typeof error.code === "string" ? ` (${error.code})` : "";
+  const details =
+    typeof error.details === "string" ? ` Details: ${error.details}` : "";
+  const hint = typeof error.hint === "string" ? ` Hint: ${error.hint}` : "";
+
+  return `${message}${code}${details}${hint}`;
+}
+
 function parseMessage(value: unknown): Message {
   if (!isRecord(value)) {
     throw new Error("The conversation RPC returned invalid message data.");
@@ -148,7 +163,7 @@ export async function getConversation(
 
   if (error) {
     console.error("Get conversation error:", error);
-    throw new Error("Could not load this conversation. Please try again.");
+    throw new Error(formatSupabaseError(error));
   }
 
   if (!data) {
