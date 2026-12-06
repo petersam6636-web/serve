@@ -8,6 +8,7 @@ import {
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
+import { WifiOff } from "lucide-react";
 import useApp from "@/lib/useApp";
 import { supabase } from "@/lib/supabase-client.js";
 import { playReceivedSound, unlockSound } from "@/components/PlaySound";
@@ -52,6 +53,10 @@ const DEFAULT_PREFERENCES: ChatPreferences = {
   readReceipts: true,
   showOnlineStatus: true,
 };
+
+const LIVE_CHAT_LIST_ERROR = "Live chat list updates are unavailable.";
+const LIVE_MESSAGE_ERROR =
+  "You’re offline. Connect to the internet to receive live messages.";
 
 interface ChatActivity {
   lastMessageAt: string;
@@ -252,6 +257,10 @@ export default function HomePage({
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
   const messageCacheRef = useRef(new Map<string, ChatMessageItem[]>());
+  const isRealtimeOffline =
+    unreadError === LIVE_CHAT_LIST_ERROR ||
+    activityError === LIVE_CHAT_LIST_ERROR ||
+    messagesError === LIVE_MESSAGE_ERROR;
 
   useEffect(() => {
     if (!selectedChatId || conversationUserId !== selectedChatId) return;
@@ -381,13 +390,18 @@ export default function HomePage({
         }
       )
       .subscribe((status) => {
-        if (
-          active &&
-          (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
-        ) {
-          const error = "Live chat list updates are unavailable.";
-          setUnreadError(error);
-          setActivityError(error);
+        if (!active) return;
+
+        if (status === "SUBSCRIBED") {
+          setUnreadError((current) =>
+            current === LIVE_CHAT_LIST_ERROR ? null : current
+          );
+          setActivityError((current) =>
+            current === LIVE_CHAT_LIST_ERROR ? null : current
+          );
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setUnreadError(LIVE_CHAT_LIST_ERROR);
+          setActivityError(LIVE_CHAT_LIST_ERROR);
         }
       });
 
@@ -731,13 +745,14 @@ export default function HomePage({
         }
       )
       .subscribe((status) => {
-        if (
-          active &&
-          (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
-        ) {
-          setMessagesError(
-            "Live message updates are unavailable. Refresh to reconnect."
+        if (!active) return;
+
+        if (status === "SUBSCRIBED") {
+          setMessagesError((current) =>
+            current === LIVE_MESSAGE_ERROR ? null : current
           );
+        } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setMessagesError(LIVE_MESSAGE_ERROR);
         }
       });
 
@@ -957,6 +972,26 @@ export default function HomePage({
           : "bg-[#F8F7FC]"
       }`}
     >
+      {isRealtimeOffline && (
+        <div
+          role="alert"
+          aria-live="assertive"
+          className="fixed left-1/2 top-4 z-[100] flex w-[calc(100%-2rem)] max-w-md -translate-x-1/2 items-center gap-3 rounded-2xl border border-red-200 bg-white p-4 text-left shadow-xl dark:border-red-900/70 dark:bg-[#201A35]"
+        >
+          <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-red-50 text-red-600 dark:bg-red-950/50 dark:text-red-300">
+            <WifiOff aria-hidden="true" size={21} />
+          </span>
+          <span>
+            <span className="block text-sm font-bold text-[#191329] dark:text-[#F5F3FF]">
+              You&apos;re offline
+            </span>
+            <span className="mt-1 block text-xs leading-5 text-slate-600 dark:text-[#AAA3BB]">
+              You must be online to receive messages and conversation updates.
+              Reconnect to resume them.
+            </span>
+          </span>
+        </div>
+      )}
       <div
         className={`mx-auto flex h-full w-full max-w-[1600px] overflow-hidden md:my-0 md:h-full md:shadow-2xl ${
           theme === "dark"
@@ -982,9 +1017,13 @@ export default function HomePage({
             theme={theme}
             isLoading={isLoadingChats}
             error={chatsError}
-            unreadError={unreadError}
+            unreadError={
+              unreadError === LIVE_CHAT_LIST_ERROR ? null : unreadError
+            }
             groupsError={groupsError}
-            activityError={activityError}
+            activityError={
+              activityError === LIVE_CHAT_LIST_ERROR ? null : activityError
+            }
             onSelectChat={handleSelectChat}
             onOpenSettings={handleOpenSettings}
             onNewGroup={() => setActiveView("create-group")}
