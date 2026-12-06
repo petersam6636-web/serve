@@ -15,11 +15,16 @@ import {
 } from "@/lib/theme";
 import {
   getConversation,
+  getGroupConversation,
   getMessageAttachments,
+  getUserGroups,
   getUnreadConversationSummaries,
   hydrateRealtimeMessage,
   markConversationMessagesRead,
   sendConversationMessage,
+  createGroupConversation,
+  deleteConversationMessage,
+  type GroupConversation,
 } from "@/lib/conversation-service";
 import type { Message } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
@@ -43,7 +48,13 @@ const DEFAULT_PREFERENCES: ChatPreferences = {
   showOnlineStatus: true,
 };
 
-function toChatMessage(message: Message): ChatMessageItem {
+function toChatMessage(
+  message: Message,
+  currentUserId: string
+): ChatMessageItem | null {
+  const isMine = message.sender_id === currentUserId;
+  if (isMine ? message.user_delete : message.link_delete) return null;
+
   return {
     id: message.id,
     sender_id: message.sender_id,
@@ -52,6 +63,27 @@ function toChatMessage(message: Message): ChatMessageItem {
     created_at: message.created_at,
     delivery_status: message.is_read ? "read" : undefined,
   };
+}
+
+function toGroupChat(group: GroupConversation): ChatListItem {
+  return {
+    id: group.conversation_id,
+    title: group.name,
+    subtitle: group.description,
+    kind: "group",
+    preview: group.description || `${group.members_count} members`,
+    lastMessageAt: group.created_at,
+    membersCount: group.members_count,
+  };
+}
+
+function toVisibleChatMessages(
+  messages: Message[],
+  currentUserId: string
+): ChatMessageItem[] {
+  return messages
+    .map((message) => toChatMessage(message, currentUserId))
+    .filter((message): message is ChatMessageItem => message !== null);
 }
 
 export default function HomePage({
@@ -68,22 +100,27 @@ export default function HomePage({
     Awaited<ReturnType<typeof getUnreadConversationSummaries>>
   >({});
   const [unreadError, setUnreadError] = useState<string | null>(null);
+  const [groups, setGroups] = useState<ChatListItem[]>([]);
+  const [groupsError, setGroupsError] = useState<string | null>(null);
 
   const chats: ChatListItem[] = useMemo(
     () =>
-      members.map((member) => ({
-        id: member.user_id,
-        title: member.full_name.trim() || member.email,
-        subtitle: member.email,
-        kind: "member" as const,
-        preview:
-          unreadSummaries[member.user_id]?.preview ??
-          member.email ??
-          member.phone_number ??
-          "Linked member",
-        unreadCount: unreadSummaries[member.user_id]?.unreadCount ?? 0,
-        lastMessageAt: unreadSummaries[member.user_id]?.lastMessageAt ?? null,
-      })).sort((left, right) => {
+      [
+        ...members.map((member) => ({
+          id: member.user_id,
+          title: member.full_name.trim() || member.email,
+          subtitle: member.email,
+          kind: "member" as const,
+          preview:
+            unreadSummaries[member.user_id]?.preview ??
+            member.email ??
+            member.phone_number ??
+            "Linked member",
+          unreadCount: unreadSummaries[member.user_id]?.unreadCount ?? 0,
+          lastMessageAt: unreadSummaries[member.user_id]?.lastMessageAt ?? null,
+        })),
+        ...groups,
+      ].sort((left, right) => {
         const unreadDifference =
           (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
         if (unreadDifference !== 0) return unreadDifference;
@@ -95,7 +132,7 @@ export default function HomePage({
         }
         return 0;
       }),
-    [members, unreadSummaries]
+    [members, groups, unreadSummaries]
   );
   const isLoadingChats = false;
   const chatsError = membersError;
@@ -143,6 +180,30 @@ export default function HomePage({
         console.error("Failed to load unread message counts:", error);
         if (active) {
           setUnreadError(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId]);
+
+  useEffect(() => {
+    let active = true;
+
+    void getUserGroups(authenticatedUserId)
+      .then((loadedGroups) => {
+        if (active) {
+          setGroups(loadedGroups.map(toGroupChat));
+          setGroupsError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load groups:", error);
+        if (active) {
+          setGroupsError(
             error instanceof Error ? error.message : String(error)
           );
         }
@@ -229,7 +290,12 @@ export default function HomePage({
 
     setIsLoadingMessages(true);
 
-    void getConversation(authenticatedUserId, selectedChatId)
+    const loadConversation = () =>
+      selectedChat?.kind === "group"
+        ? getGroupConversation(authenticatedUserId, selectedChatId)
+        : getConversation(authenticatedUserId, selectedChatId);
+
+    void loadConversation()
       .then((conversation) => {
         if (!active) return;
         setConversationId(conversation.conversation_id);
@@ -237,14 +303,17 @@ export default function HomePage({
         return markConversationMessagesRead(
           conversation.conversation_id,
           authenticatedUserId
-        ).then(() => getConversation(authenticatedUserId, selectedChatId));
+        ).then(loadConversation);
       })
       .then((conversation) => {
         if (!active || !conversation) return;
         setConversationId(conversation.conversation_id);
         setConversationUserId(selectedChatId);
         setMessages(
-          conversation.messages.map(toChatMessage).sort(
+          toVisibleChatMessages(
+            conversation.messages,
+            authenticatedUserId
+          ).sort(
             (left, right) =>
               new Date(left.created_at).getTime() -
               new Date(right.created_at).getTime()
@@ -283,7 +352,7 @@ export default function HomePage({
     return () => {
       active = false;
     };
-  }, [authenticatedUserId, selectedChatId]);
+  }, [authenticatedUserId, selectedChatId, selectedChat?.kind]);
 
   useEffect(() => {
     if (!conversationId || !selectedChatId) return;
@@ -305,13 +374,15 @@ export default function HomePage({
           void hydrateRealtimeMessage(payload.new)
             .then((message: Message) => {
               if (!active) return;
+              const visibleMessage = toChatMessage(message, authenticatedUserId);
+              if (!visibleMessage) return;
 
               setMessages((current) => {
                 if (current.some((item) => item.id === message.id)) {
                   return current;
                 }
 
-                return [...current, toChatMessage(message)].sort(
+                return [...current, visibleMessage].sort(
                   (left, right) =>
                     new Date(left.created_at).getTime() -
                     new Date(right.created_at).getTime()
@@ -378,17 +449,74 @@ export default function HomePage({
       payload
     );
 
-    const conversation = await getConversation(
-      authenticatedUserId,
-      recipientUserId
-    );
+    const conversation =
+      selectedChat?.kind === "group"
+        ? await getGroupConversation(authenticatedUserId, recipientUserId)
+        : await getConversation(authenticatedUserId, recipientUserId);
     setMessages(
-      conversation.messages.map(toChatMessage).sort(
+      toVisibleChatMessages(
+        conversation.messages,
+        authenticatedUserId
+      ).sort(
         (left, right) =>
           new Date(left.created_at).getTime() -
           new Date(right.created_at).getTime()
       )
     );
+  };
+
+  const handleCreateGroup = async (
+    name: string,
+    description: string,
+    participantUserIds: string[]
+  ) => {
+    const group = await createGroupConversation(
+      authenticatedUserId,
+      name,
+      description,
+      participantUserIds
+    );
+    const chat = toGroupChat(group);
+    setGroups((current) => [
+      chat,
+      ...current.filter((item) => item.id !== chat.id),
+    ]);
+    setSelectedChatId(chat.id);
+    setActiveView("conversation");
+  };
+
+  const handleDeleteMessage = async (
+    chatId: string,
+    messageId: string,
+    mode: "for-me" | "permanently"
+  ) => {
+    if (!conversationId || selectedChatId !== chatId) {
+      throw new Error("The conversation is not ready. Please try again.");
+    }
+
+    await deleteConversationMessage(
+      conversationId,
+      messageId,
+      authenticatedUserId,
+      mode
+    );
+
+    const conversation =
+      selectedChat?.kind === "group"
+        ? await getGroupConversation(authenticatedUserId, chatId)
+        : await getConversation(authenticatedUserId, chatId);
+    setMessages(
+      toVisibleChatMessages(
+        conversation.messages,
+        authenticatedUserId
+      ).sort(
+        (left, right) =>
+          new Date(left.created_at).getTime() -
+          new Date(right.created_at).getTime()
+      )
+    );
+    const summaries = await getUnreadConversationSummaries(authenticatedUserId);
+    setUnreadSummaries(summaries);
   };
 
   // ==========================================
@@ -404,7 +532,7 @@ export default function HomePage({
   // ==========================================
 
   const handleBack = () => {
-    if (activeView === "settings") {
+    if (activeView !== "conversation") {
       setActiveView("conversation");
       return;
     }
@@ -499,9 +627,10 @@ export default function HomePage({
             theme={theme}
             isLoading={isLoadingChats}
             error={chatsError}
-            unreadError={unreadError}
+            unreadError={unreadError ?? groupsError}
             onSelectChat={handleSelectChat}
             onOpenSettings={handleOpenSettings}
+            onNewGroup={() => setActiveView("create-group")}
           />
         </aside>
 
@@ -518,6 +647,7 @@ export default function HomePage({
         >
           <RightPanel
             currentUser={currentUser}
+            members={members}
             chat={selectedChat}
             messages={
               selectedChat && selectedChat.id === selectedChatId
@@ -535,6 +665,8 @@ export default function HomePage({
             preferences={preferences}
             onBack={handleBack}
             onSendMessage={handleSendMessage}
+            onDeleteMessage={handleDeleteMessage}
+            onCreateGroup={handleCreateGroup}
             onThemeChange={handleThemeChange}
             onPreferencesChange={handlePreferencesChange}
             onSignOut={handleSignOut}

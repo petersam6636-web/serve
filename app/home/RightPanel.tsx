@@ -4,6 +4,7 @@ import {
   useEffect,
   useRef,
   useState,
+  type FormEvent,
 } from "react";
 
 import {
@@ -23,9 +24,12 @@ import {
   Lock,
   LogOut,
   Copy,
+  MoreHorizontal,
+  Trash2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
+import type { Member } from "@/types";
 
 import type {
   ChatListItem,
@@ -38,6 +42,8 @@ import type {
 
 interface RightPanelProps {
   currentUser: ChatUser;
+
+  members: Member[];
 
   chat: ChatListItem | null;
 
@@ -61,6 +67,18 @@ interface RightPanelProps {
     recipientUserId: string,
     payload: ChatInputPayload
   ) => Promise<void> | void;
+
+  onDeleteMessage?: (
+    conversationId: string,
+    messageId: string,
+    mode: "for-me" | "permanently"
+  ) => Promise<void>;
+
+  onCreateGroup?: (
+    name: string,
+    description: string,
+    participantUserIds: string[]
+  ) => Promise<void>;
 
   onThemeChange: (theme: ChatTheme) => void;
 
@@ -96,6 +114,29 @@ function formatMessageTime(value: string): string {
     hour: "2-digit",
     minute: "2-digit",
   });
+}
+
+function playMessageSentSound(): void {
+  if (typeof window === "undefined" || !window.AudioContext) return;
+
+  const context = new window.AudioContext();
+  const oscillator = context.createOscillator();
+  const gain = context.createGain();
+  const now = context.currentTime;
+
+  oscillator.type = "sine";
+  oscillator.frequency.setValueAtTime(740, now);
+  oscillator.frequency.setValueAtTime(880, now + 0.07);
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.exponentialRampToValueAtTime(0.07, now + 0.015);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+  oscillator.connect(gain);
+  gain.connect(context.destination);
+  oscillator.start(now);
+  oscillator.stop(now + 0.2);
+  oscillator.onended = () => {
+    void context.close();
+  };
 }
 
 function Avatar({
@@ -200,6 +241,7 @@ function PreferenceRow({
 
 export default function RightPanel({
   currentUser,
+  members,
   chat,
   messages,
   view,
@@ -210,6 +252,8 @@ export default function RightPanel({
   isConversationReady = false,
   onBack,
   onSendMessage,
+  onDeleteMessage,
+  onCreateGroup,
   onThemeChange,
   onPreferencesChange,
   onSignOut,
@@ -227,6 +271,16 @@ export default function RightPanel({
   );
   const [inviteUrl, setInviteUrl] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
+  const [contextMenuMessageId, setContextMenuMessageId] = useState<string | null>(null);
+  const [messageActionError, setMessageActionError] = useState<string | null>(null);
+  const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState("");
+  const [groupDescription, setGroupDescription] = useState("");
+  const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
+  const [groupError, setGroupError] = useState<string | null>(null);
+  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
+  const longPressTimer = useRef<number | null>(null);
+  const messageActionMenuRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -243,7 +297,102 @@ export default function RightPanel({
 
   useEffect(() => {
     setSendError(null);
+    setContextMenuMessageId(null);
+    setMessageActionError(null);
   }, [chat?.id]);
+
+  useEffect(() => {
+    if (!contextMenuMessageId) return;
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (
+        messageActionMenuRef.current &&
+        !messageActionMenuRef.current.contains(event.target as Node)
+      ) {
+        setContextMenuMessageId(null);
+      }
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+    };
+  }, [contextMenuMessageId]);
+
+  useEffect(
+    () => () => {
+      if (longPressTimer.current !== null) {
+        window.clearTimeout(longPressTimer.current);
+      }
+    },
+    []
+  );
+
+  const startMessageLongPress = (messageId: string) => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+    }
+
+    longPressTimer.current = window.setTimeout(() => {
+      setContextMenuMessageId(messageId);
+      longPressTimer.current = null;
+    }, 700);
+  };
+
+  const clearMessageLongPress = () => {
+    if (longPressTimer.current !== null) {
+      window.clearTimeout(longPressTimer.current);
+      longPressTimer.current = null;
+    }
+  };
+
+  const deleteMessage = async (
+    messageId: string,
+    mode: "for-me" | "permanently"
+  ) => {
+    if (!chat || !onDeleteMessage || deletingMessageId) return;
+    if (
+      mode === "permanently" &&
+      !window.confirm("Permanently delete this message for everyone?")
+    ) {
+      return;
+    }
+
+    setDeletingMessageId(messageId);
+    setMessageActionError(null);
+
+    try {
+      await onDeleteMessage(chat.id, messageId, mode);
+      setContextMenuMessageId(null);
+    } catch (error) {
+      console.error("Could not delete the message:", error);
+      setMessageActionError(
+        error instanceof Error ? error.message : String(error)
+      );
+    } finally {
+      setDeletingMessageId(null);
+    }
+  };
+
+  const submitGroup = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onCreateGroup || isCreatingGroup) return;
+
+    setGroupError(null);
+    setIsCreatingGroup(true);
+    try {
+      await onCreateGroup(
+        groupName,
+        groupDescription,
+        selectedGroupMembers
+      );
+    } catch (error) {
+      console.error("Could not create group:", error);
+      setGroupError(error instanceof Error ? error.message : String(error));
+    } finally {
+      setIsCreatingGroup(false);
+    }
+  };
 
   const updatePreference = (key: PreferenceKey) => {
     onPreferencesChange({
@@ -666,6 +815,191 @@ export default function RightPanel({
     );
   }
 
+  if (view === "create-group") {
+    return (
+      <section
+        className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+      >
+        <header
+          className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${
+            isDark
+              ? "border-[#302844] bg-[#151225]"
+              : "border-slate-200 bg-white"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className="flex h-10 w-10 items-center justify-center rounded-xl text-emerald-600 transition hover:bg-emerald-50"
+          >
+            <ArrowLeft size={21} />
+          </button>
+          <div>
+            <h2 className="text-base font-bold">Create a group</h2>
+            <p className={`text-xs ${subtleText}`}>
+              Bring your people together in one conversation.
+            </p>
+          </div>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 md:p-8">
+          <form
+            onSubmit={submitGroup}
+            className={`mx-auto max-w-2xl space-y-6 rounded-3xl border p-5 sm:p-7 ${
+              isDark
+                ? "border-[#302844] bg-[#151225]"
+                : "border-[#E8E2F0] bg-white shadow-sm"
+            }`}
+          >
+            <div>
+              <label
+                htmlFor="group-name"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Group name
+              </label>
+              <input
+                id="group-name"
+                value={groupName}
+                onChange={(event) => setGroupName(event.target.value)}
+                maxLength={80}
+                required
+                placeholder="e.g. Project team"
+                className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                  isDark
+                    ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
+                    : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"
+                }`}
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="group-description"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Description <span className={subtleText}>(optional)</span>
+              </label>
+              <textarea
+                id="group-description"
+                value={groupDescription}
+                onChange={(event) => setGroupDescription(event.target.value)}
+                maxLength={240}
+                rows={3}
+                placeholder="What is this group for?"
+                className={`w-full resize-y rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                  isDark
+                    ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
+                    : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"
+                }`}
+              />
+            </div>
+
+            <div>
+              <div className="mb-3 flex items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-semibold">Add members</h3>
+                  <p className={`mt-1 text-xs ${subtleText}`}>
+                    You will also be added as the group creator.
+                  </p>
+                </div>
+                <span className="rounded-full bg-[#F1EDFA] px-2.5 py-1 text-xs font-semibold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                  {selectedGroupMembers.length} selected
+                </span>
+              </div>
+
+              <div
+                className={`max-h-72 overflow-y-auto rounded-2xl border ${
+                  isDark ? "border-[#302844]" : "border-[#E8E2F0]"
+                }`}
+              >
+                {members.length === 0 ? (
+                  <p className={`p-4 text-sm ${subtleText}`}>
+                    No linked members are available to add.
+                  </p>
+                ) : (
+                  members.map((member) => {
+                    const checked = selectedGroupMembers.includes(member.user_id);
+                    return (
+                      <label
+                        key={member.user_id}
+                        className={`flex cursor-pointer items-center gap-3 border-b px-4 py-3 last:border-b-0 ${
+                          isDark
+                            ? "border-[#302844] hover:bg-white/[0.04]"
+                            : "border-[#E8E2F0] hover:bg-[#F8F7FC]"
+                        }`}
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedGroupMembers((current) =>
+                              checked
+                                ? current.filter((id) => id !== member.user_id)
+                                : [...current, member.user_id]
+                            )
+                          }
+                          className="size-4 accent-[#7C3AED]"
+                        />
+                        <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F1EDFA] text-xs font-bold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+                          {getInitials(member.full_name || member.email)}
+                        </span>
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate text-sm font-medium">
+                            {member.full_name || member.email}
+                          </span>
+                          <span className={`block truncate text-xs ${subtleText}`}>
+                            {member.email}
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+
+            {groupError && (
+              <p
+                role="alert"
+                className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+              >
+                {groupError}
+              </p>
+            )}
+
+            <div className="flex flex-col-reverse justify-end gap-3 sm:flex-row">
+              <button
+                type="button"
+                onClick={onBack}
+                className={`rounded-xl px-5 py-3 text-sm font-semibold transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={
+                  !onCreateGroup ||
+                  !groupName.trim() ||
+                  selectedGroupMembers.length === 0 ||
+                  isCreatingGroup
+                }
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-5 py-3 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {isCreatingGroup ? "Creating..." : "Create group"}
+              </button>
+            </div>
+          </form>
+        </div>
+      </section>
+    );
+  }
+
   // ==========================================
   // EMPTY CONVERSATION VIEW
   // ==========================================
@@ -822,6 +1156,14 @@ export default function RightPanel({
             : "bg-[#F8F7FC]"
         }`}
       >
+        {messageActionError && (
+          <div
+            role="alert"
+            className="mx-auto mb-4 max-w-4xl rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+          >
+            {messageActionError}
+          </div>
+        )}
         <div className="mx-auto flex max-w-4xl flex-col gap-4">
           <div className="mb-3 self-center">
             <span
@@ -904,7 +1246,7 @@ export default function RightPanel({
               return (
                 <div
                   key={message.id}
-                  className={`flex ${
+                  className={`relative flex ${
                     isMine
                       ? "justify-end"
                       : "justify-start"
@@ -928,14 +1270,94 @@ export default function RightPanel({
                       )}
 
                     <div
-                      className={`rounded-2xl px-4 py-3 shadow-sm ${
+                      className={`relative rounded-2xl px-4 py-3 shadow-sm ${
                         isMine
                           ? "rounded-br-md bg-emerald-600 text-white"
                           : isDark
                             ? "rounded-bl-md border border-[#302844] bg-[#151225] text-white"
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"
                       }`}
+                      onPointerDown={(event) => {
+                        if (event.pointerType === "mouse" && event.button !== 0) {
+                          return;
+                        }
+                        startMessageLongPress(message.id);
+                      }}
+                      onPointerUp={clearMessageLongPress}
+                      onPointerLeave={clearMessageLongPress}
+                      onPointerCancel={clearMessageLongPress}
+                      onContextMenu={(event) => event.preventDefault()}
                     >
+                      <button
+                        type="button"
+                        aria-label="Message options"
+                        title="Message options (hold a message for more options)"
+                        onPointerDown={(event) => {
+                          event.stopPropagation();
+                          clearMessageLongPress();
+                        }}
+                        onClick={() =>
+                          setContextMenuMessageId((current) =>
+                            current === message.id ? null : message.id
+                          )
+                        }
+                        className={`absolute -right-2 -top-2 z-10 flex size-7 items-center justify-center rounded-full shadow transition ${
+                          isMine
+                            ? "bg-[#6D28D9] text-white hover:bg-[#5B21B6]"
+                            : isDark
+                              ? "bg-[#201A35] text-[#C4B5FD] hover:bg-[#302844]"
+                              : "bg-white text-[#6D28D9] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        <MoreHorizontal size={16} />
+                      </button>
+
+                      {contextMenuMessageId === message.id && (
+                        <div
+                          ref={messageActionMenuRef}
+                          className={`absolute right-0 top-full z-30 mt-2 w-52 rounded-2xl p-2 shadow-xl ring-1 animate-in fade-in slide-in-from-top-1 duration-150 ${
+                            isDark
+                              ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
+                              : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
+                          }`}
+                          onPointerDown={(event) => event.stopPropagation()}
+                        >
+                          <p
+                            className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-wide ${
+                              isDark ? "text-[#AAA3BB]" : "text-[#706B80]"
+                            }`}
+                          >
+                            Message options
+                          </p>
+                          <button
+                            type="button"
+                            disabled={deletingMessageId === message.id}
+                            onClick={() =>
+                              void deleteMessage(message.id, "for-me")
+                            }
+                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
+                              isDark
+                                ? "hover:bg-white/[0.07]"
+                                : "hover:bg-[#F1EDFA]"
+                            }`}
+                          >
+                            <Trash2 size={15} />
+                            Delete for me
+                          </button>
+                          <button
+                            type="button"
+                            disabled={deletingMessageId === message.id}
+                            onClick={() =>
+                              void deleteMessage(message.id, "permanently")
+                            }
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                          >
+                            <Trash2 size={15} />
+                            Delete permanently
+                          </button>
+                        </div>
+                      )}
+
                       {body && (
                         <p className="whitespace-pre-wrap break-words text-sm leading-6">
                           {body}
@@ -1028,6 +1450,9 @@ export default function RightPanel({
                 setSendError(null);
                 try {
                   await onSendMessage(chat.id, payload);
+                  if (preferences.soundNotifications) {
+                    playMessageSentSound();
+                  }
                 } finally {
                   setIsSending(false);
                 }

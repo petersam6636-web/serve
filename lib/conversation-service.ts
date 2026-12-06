@@ -44,6 +44,8 @@ function parseMessage(value: unknown): Message {
   const senderId = value.sender_id;
   const contentValue = value.content;
   const attachments = value.attachments;
+  const userDelete = value.user_delete;
+  const linkDelete = value.link_delete;
   const isRead = value.is_read;
   const createdAt = value.created_at;
   const updatedAt = value.updated_at;
@@ -62,6 +64,8 @@ function parseMessage(value: unknown): Message {
     typeof conversationId !== "string" ||
     typeof senderId !== "string" ||
     !Array.isArray(attachments) ||
+    typeof userDelete !== "boolean" ||
+    typeof linkDelete !== "boolean" ||
     typeof isRead !== "boolean" ||
     typeof createdAt !== "string"
   ) {
@@ -74,6 +78,8 @@ function parseMessage(value: unknown): Message {
     sender_id: senderId,
     content,
     attachments: attachments.map(parseAttachment),
+    user_delete: userDelete,
+    link_delete: linkDelete,
     is_read: isRead,
     created_at: createdAt,
     ...(typeof updatedAt === "string" ? { updated_at: updatedAt } : {}),
@@ -182,6 +188,279 @@ export async function getConversation(
   return { ...response, messages };
 }
 
+export interface GroupConversation {
+  id: string;
+  conversation_id: string;
+  name: string;
+  description: string | null;
+  created_by: string;
+  created_at: string;
+  members_count: number;
+}
+
+export async function getUserGroups(userId: string): Promise<GroupConversation[]> {
+  const { data: memberships, error: membershipError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .select("conversation_id")
+    .eq("user_id", userId);
+
+  if (membershipError) {
+    console.error("Could not load group memberships:", membershipError);
+    throw new Error(formatSupabaseError(membershipError));
+  }
+
+  const conversationIds = [
+    ...new Set((memberships ?? []).map((membership) => membership.conversation_id)),
+  ];
+  if (conversationIds.length === 0) return [];
+
+  const { data: groups, error: groupsError } = await supabase
+    .from(TABLES.CONVERSATION_GROUPS)
+    .select("id, conversation_id, name, description, created_by, created_at")
+    .in("conversation_id", conversationIds);
+
+  if (groupsError) {
+    console.error("Could not load groups:", groupsError);
+    throw new Error(formatSupabaseError(groupsError));
+  }
+
+  if (!groups?.length) return [];
+
+  const groupConversationIds = groups.map((group) => group.conversation_id);
+  const { data: groupMemberships, error: countError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .select("conversation_id")
+    .in("conversation_id", groupConversationIds);
+
+  if (countError) {
+    console.error("Could not count group members:", countError);
+    throw new Error(formatSupabaseError(countError));
+  }
+
+  const counts = new Map<string, number>();
+  for (const membership of groupMemberships ?? []) {
+    counts.set(
+      membership.conversation_id,
+      (counts.get(membership.conversation_id) ?? 0) + 1
+    );
+  }
+
+  return groups.map((group) => ({
+    ...group,
+    members_count: counts.get(group.conversation_id) ?? 0,
+  }));
+}
+
+export async function createGroupConversation(
+  userId: string,
+  name: string,
+  description: string,
+  participantUserIds: string[]
+): Promise<GroupConversation> {
+  const trimmedName = name.trim();
+  if (!trimmedName) throw new Error("Enter a name for the group.");
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(formatSupabaseError(authError));
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const userIds = [...new Set([userId, ...participantUserIds])];
+  if (userIds.length < 2) {
+    throw new Error("Choose at least one member for the group.");
+  }
+
+  const { data: conversation, error: conversationError } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .insert({})
+    .select("id")
+    .single();
+
+  if (conversationError) {
+    console.error("Could not create the group conversation:", conversationError);
+    throw new Error(formatSupabaseError(conversationError));
+  }
+
+  const { data: group, error: groupError } = await supabase
+    .from(TABLES.CONVERSATION_GROUPS)
+    .insert({
+      id: conversation.id,
+      name: trimmedName,
+      description: description.trim() || null,
+      created_by: userId,
+    })
+    .select("id, conversation_id, name, description, created_by, created_at")
+    .single();
+
+  if (groupError) {
+    console.error("Could not save group details:", groupError);
+    const { error: cleanupError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .delete()
+      .eq("id", conversation.id);
+    if (cleanupError) {
+      console.error("Could not clean up the new group conversation:", cleanupError);
+    }
+    throw new Error(formatSupabaseError(groupError));
+  }
+
+  const { error: participantsError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .insert(
+      userIds.map((participantId) => ({
+        conversation_id: group.conversation_id,
+        user_id: participantId,
+      }))
+    );
+
+  if (participantsError) {
+    console.error("Could not add group members:", participantsError);
+    const { error: groupCleanupError } = await supabase
+      .from(TABLES.CONVERSATION_GROUPS)
+      .delete()
+      .eq("id", group.id);
+    if (groupCleanupError) {
+      console.error("Could not clean up group details:", groupCleanupError);
+    }
+
+    const { error: conversationCleanupError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .delete()
+      .eq("id", conversation.id);
+    if (conversationCleanupError) {
+      console.error("Could not clean up the new group conversation:", conversationCleanupError);
+    }
+    throw new Error(formatSupabaseError(participantsError));
+  }
+
+  return { ...group, members_count: userIds.length };
+}
+
+export async function getGroupConversation(
+  userId: string,
+  conversationId: string
+): Promise<GetConversationResponse> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(formatSupabaseError(authError));
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const { data, error } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select("*")
+    .eq("conversation_id", conversationId)
+    .order("created_at", { ascending: true });
+
+  if (error) {
+    console.error("Could not load group messages:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  const visibleMessages = (data ?? [])
+    .filter(
+      (row) =>
+        typeof row.sender_id === "string" &&
+        !(row.sender_id === userId ? row.user_delete : row.link_delete)
+    )
+    .map(parseMessage);
+  const messages = await Promise.all(
+    visibleMessages.map(async (message) => ({
+      ...message,
+      attachments: await signAttachments(message.attachments),
+    }))
+  );
+
+  return { conversation_id: conversationId, messages };
+}
+
+export async function deleteConversationMessage(
+  conversationId: string,
+  messageId: string,
+  userId: string,
+  mode: "for-me" | "permanently"
+): Promise<void> {
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(formatSupabaseError(authError));
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  if (mode === "permanently") {
+    const { data, error } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .delete()
+      .eq("id", messageId)
+      .eq("conversation_id", conversationId)
+      .select("id")
+      .maybeSingle();
+
+    if (error) {
+      console.error("Could not permanently delete the message:", error);
+      throw new Error(formatSupabaseError(error));
+    }
+    if (!data) {
+      throw new Error("The message was not found or cannot be deleted.");
+    }
+    return;
+  }
+
+  const { data: message, error: lookupError } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select("sender_id, user_delete, link_delete")
+    .eq("id", messageId)
+    .eq("conversation_id", conversationId)
+    .single();
+
+  if (lookupError) {
+    console.error("Could not find the message to delete:", lookupError);
+    throw new Error(formatSupabaseError(lookupError));
+  }
+
+  const updates =
+    message.sender_id === userId
+      ? { user_delete: true }
+      : { link_delete: true };
+  const { data: updatedMessage, error: updateError } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .update(updates)
+    .eq("id", messageId)
+    .eq("conversation_id", conversationId)
+    .select("user_delete, link_delete")
+    .single();
+
+  if (updateError) {
+    console.error("Could not hide the message for this user:", updateError);
+    throw new Error(formatSupabaseError(updateError));
+  }
+
+  if (updatedMessage.user_delete && updatedMessage.link_delete) {
+    const { error: deleteError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .delete()
+      .eq("id", messageId)
+      .eq("conversation_id", conversationId);
+
+    if (deleteError) {
+      console.error("Could not remove the hidden message:", deleteError);
+      throw new Error(formatSupabaseError(deleteError));
+    }
+  }
+}
+
 export interface UnreadConversationSummary {
   unreadCount: number;
   lastMessageAt: string;
@@ -191,10 +470,23 @@ export interface UnreadConversationSummary {
 export async function getUnreadConversationSummaries(
   userId: string
 ): Promise<Record<string, UnreadConversationSummary>> {
+  const { data: groups, error: groupsError } = await supabase
+    .from(TABLES.CONVERSATION_GROUPS)
+    .select("conversation_id");
+
+  if (groupsError) {
+    console.error("Could not load group conversations for unread counts:", groupsError);
+    throw new Error(formatSupabaseError(groupsError));
+  }
+
+  const groupConversationIds = new Set(
+    (groups ?? []).map((group) => group.conversation_id)
+  );
   const { data, error } = await supabase
     .from(TABLES.CONVERSATIONS)
-    .select("sender_id, content, attachments, created_at")
+    .select("conversation_id, sender_id, content, attachments, created_at")
     .eq("is_read", false)
+    .eq("link_delete", false)
     .neq("sender_id", userId)
     .order("created_at", { ascending: false });
 
@@ -206,7 +498,13 @@ export async function getUnreadConversationSummaries(
   const summaries: Record<string, UnreadConversationSummary> = {};
 
   for (const message of data ?? []) {
-    if (!message.sender_id) continue;
+    if (
+      !message.sender_id ||
+      (message.conversation_id &&
+        groupConversationIds.has(message.conversation_id))
+    ) {
+      continue;
+    }
 
     const existing = summaries[message.sender_id];
     const attachments = Array.isArray(message.attachments)

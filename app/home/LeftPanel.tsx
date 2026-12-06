@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Search,
@@ -9,6 +9,7 @@ import {
   MessageCircle,
   Users,
   Headphones,
+  MoreVertical,
 } from "lucide-react";
 
 import type {
@@ -37,6 +38,8 @@ interface LeftPanelProps {
   onOpenSettings: () => void;
 
   onNewChat?: () => void;
+
+  onNewGroup?: () => void;
 }
 
 type FilterType = "all" | "members" | "groups";
@@ -127,13 +130,41 @@ export default function LeftPanel({
   onSelectChat,
   onOpenSettings,
   onNewChat,
+  onNewGroup,
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
 
   const [filter, setFilter] =
     useState<FilterType>("all");
 
   const isDark = theme === "dark";
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (
+        menuRef.current &&
+        !menuRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setMenuOpen(false);
+    };
+
+    document.addEventListener("pointerdown", closeOnOutsideClick);
+    document.addEventListener("keydown", closeOnEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", closeOnOutsideClick);
+      document.removeEventListener("keydown", closeOnEscape);
+    };
+  }, [menuOpen]);
 
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
@@ -221,19 +252,66 @@ export default function LeftPanel({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={onOpenSettings}
-              aria-label="Open settings"
-              title="Settings"
-              className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
-                isDark
-                  ? "text-emerald-200 hover:bg-[#151225]"
-                  : "text-slate-600 hover:bg-slate-100"
-              }`}
-            >
-              <Settings size={20} />
-            </button>
+            <div className="relative" ref={menuRef}>
+              <button
+                type="button"
+                onClick={() => setMenuOpen((open) => !open)}
+                aria-label="Open chat menu"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                title="More options"
+                className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+                  isDark
+                    ? "text-emerald-200 hover:bg-[#151225]"
+                    : "text-slate-600 hover:bg-slate-100"
+                }`}
+              >
+                <MoreVertical size={20} />
+              </button>
+
+              {menuOpen && (
+                <div
+                  role="menu"
+                  aria-label="Chat options"
+                  className={`absolute right-0 top-[calc(100%+8px)] z-50 w-52 origin-top-right rounded-2xl p-2 shadow-xl ring-1 animate-in fade-in slide-in-from-top-2 duration-150 ${
+                    isDark
+                      ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
+                      : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
+                  }`}
+                >
+                  {onNewGroup && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onNewGroup();
+                      }}
+                      className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                        isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <Users size={17} className="text-emerald-600" />
+                      Create group
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenuOpen(false);
+                      onOpenSettings();
+                    }}
+                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
+                      isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
+                    }`}
+                  >
+                    <Settings size={17} className="text-emerald-600" />
+                    Settings
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 

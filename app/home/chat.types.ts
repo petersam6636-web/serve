@@ -1,7 +1,7 @@
 import type { Member, MessageAttachment } from "@/types";
 
 export type ChatTheme = "light" | "dark";
-export type ChatView = "conversation" | "settings";
+export type ChatView = "conversation" | "settings" | "create-group";
 export type ChatKind = "member" | "group" | "support";
 
 export interface ChatUser {

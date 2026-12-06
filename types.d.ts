@@ -89,6 +89,8 @@ export type Database = {
           sender_id: string | null;
           content: string | null;
           attachments: Json;
+          user_delete: boolean;
+          link_delete: boolean;
           is_read: boolean;
         },
         {
@@ -99,6 +101,8 @@ export type Database = {
           sender_id?: string | null;
           content?: string | null;
           attachments?: Json;
+          user_delete?: boolean;
+          link_delete?: boolean;
           is_read?: boolean;
         },
         {
@@ -109,6 +113,8 @@ export type Database = {
           sender_id?: string | null;
           content?: string | null;
           attachments?: Json;
+          user_delete?: boolean;
+          link_delete?: boolean;
           is_read?: boolean;
         }
       >;
@@ -357,6 +363,8 @@ export interface Message {
   sender_id: string;
   content: string | null;
   attachments: MessageAttachment[];
+  user_delete: boolean;
+  link_delete: boolean;
   is_read: boolean;
   created_at: string;
   updated_at?: string;
