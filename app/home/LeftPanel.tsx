@@ -386,7 +386,11 @@ export default function LeftPanel({
         })}
 
         {unreadTotal > 0 && (
-          <span className="ml-auto text-xs text-emerald-600">
+          <span
+            className={`ml-auto text-xs ${
+              isDark ? "text-[#A78BFA]" : "text-[#7C3AED]"
+            }`}
+          >
             {unreadTotal} unread
           </span>
         )}
@@ -581,7 +585,9 @@ export default function LeftPanel({
                         <span
                           className={`shrink-0 text-[10px] ${
                             unread > 0
-                              ? "font-semibold text-emerald-500"
+                              ? isDark
+                                ? "font-semibold text-[#A78BFA]"
+                                : "font-semibold text-[#7C3AED]"
                               : isDark
                                 ? "text-emerald-100/40"
                                 : "text-slate-400"
@@ -608,7 +614,13 @@ export default function LeftPanel({
                         </p>
 
                         {unread > 0 && (
-                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold text-white">
+                          <span
+                            className={`flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full px-1.5 text-[10px] font-bold ${
+                              isDark
+                                ? "bg-[#A78BFA] text-[#090714]"
+                                : "bg-[#7C3AED] text-white"
+                            }`}
+                          >
                             {unread > 99 ? "99+" : unread}
                           </span>
                         )}

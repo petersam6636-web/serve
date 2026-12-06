@@ -394,13 +394,19 @@ export async function getRecentConversationSummaries(
 }
 
 function parseGroup(value: unknown): GroupConversation {
+  if (!isRecord(value)) {
+    throw new Error("The getUserGroups function returned invalid group data.");
+  }
+
+  const description = value.description;
+  const groupLogo = value.group_logo;
+
   if (
-    !isRecord(value) ||
     typeof value.id !== "string" ||
     typeof value.conversation_id !== "string" ||
     typeof value.name !== "string" ||
-    (value.description !== null && typeof value.description !== "string") ||
-    (value.group_logo !== null && typeof value.group_logo !== "string") ||
+    (description !== null && typeof description !== "string") ||
+    (groupLogo !== null && typeof groupLogo !== "string") ||
     typeof value.created_by !== "string" ||
     typeof value.created_at !== "string"
   ) {
@@ -411,8 +417,8 @@ function parseGroup(value: unknown): GroupConversation {
     id: value.id,
     conversation_id: value.conversation_id,
     name: value.name,
-    description: value.description,
-    group_logo: value.group_logo,
+    description,
+    group_logo: groupLogo,
     created_by: value.created_by,
     created_at: value.created_at,
     ...(typeof value.members_count === "number"
