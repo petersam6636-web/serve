@@ -41,19 +41,72 @@ function isConversationGroup(value: unknown): value is ConversationGroup {
   );
 }
 
+function describeShape(value: unknown): string {
+  if (Array.isArray(value)) return `an array with ${value.length} item(s)`;
+  if (isRecord(value)) {
+    return `an object with keys: ${Object.keys(value).join(", ") || "(none)"}`;
+  }
+  if (value === null) return "null";
+  return typeof value;
+}
+
 function parseGetMembersResult(value: unknown): GetMembersResult {
-  if (!isRecord(value) || !Array.isArray(value.members) || !Array.isArray(value.groups)) {
-    throw new Error("The getMembers RPC returned an invalid response.");
+  let response = value;
+  if (Array.isArray(response)) {
+    if (response.length === 0) return { members: [], groups: [] };
+    if (response.length === 1) response = response[0];
   }
 
-  if (!value.members.every(isMember) || !value.groups.every(isConversationGroup)) {
-    throw new Error("The getMembers RPC returned invalid member or group data.");
+  if (!isRecord(response)) {
+    throw new Error(
+      `The getMembers RPC returned ${describeShape(response)}; expected an object with members and groups arrays.`
+    );
+  }
+
+  if (!Array.isArray(response.members) || !Array.isArray(response.groups)) {
+    throw new Error(
+      `The getMembers RPC returned an invalid response (${describeShape(response)}); expected members and groups arrays.`
+    );
+  }
+
+  const invalidMemberIndex = response.members.findIndex(
+    (member) => !isMember(member)
+  );
+  if (invalidMemberIndex !== -1) {
+    throw new Error(
+      `The getMembers RPC returned invalid member data at members[${invalidMemberIndex}] (${describeShape(response.members[invalidMemberIndex])}).`
+    );
+  }
+
+  const invalidGroupIndex = response.groups.findIndex(
+    (group) => !isConversationGroup(group)
+  );
+  if (invalidGroupIndex !== -1) {
+    throw new Error(
+      `The getMembers RPC returned invalid group data at groups[${invalidGroupIndex}] (${describeShape(response.groups[invalidGroupIndex])}).`
+    );
   }
 
   return {
-    members: value.members,
-    groups: value.groups,
+    members: response.members,
+    groups: response.groups,
   };
+}
+
+function getRpcErrorMessage(error: {
+  message: string;
+  details?: string;
+  hint?: string;
+  code?: string;
+}): string {
+  return [
+    error.message,
+    error.details,
+    error.hint,
+    error.code ? `Code: ${error.code}` : undefined,
+  ]
+    .filter((part): part is string => Boolean(part))
+    .join(" ");
 }
 
 export async function getMembers(userId: string): Promise<GetMembersResult> {
@@ -66,7 +119,7 @@ export async function getMembers(userId: string): Promise<GetMembersResult> {
 
   if (error) {
     console.error("Get members error:", error);
-    throw new Error(error.message);
+    throw new Error(getRpcErrorMessage(error));
   }
 
   if (data === null) {
@@ -85,7 +138,9 @@ export async function getMembers(userId: string): Promise<GetMembersResult> {
 
       if (signedUrlError) {
         console.error("Could not create a group logo URL:", signedUrlError);
-        throw new Error(`Could not load the logo for "${group.name}".`);
+        throw new Error(
+          `Could not load the logo for "${group.name}": ${signedUrlError.message}`
+        );
       }
 
       return { ...group, group_logo: signedUrl.signedUrl };
