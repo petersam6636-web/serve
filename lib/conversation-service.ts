@@ -26,17 +26,25 @@ function parseMessage(value: unknown): Message {
   const id = value.id;
   const conversationId = value.conversation_id;
   const senderId = value.sender_id;
-  const content = value.content;
+  const contentValue = value.content;
   const attachments = value.attachments;
   const isRead = value.is_read;
   const createdAt = value.created_at;
   const updatedAt = value.updated_at;
+  let content: string | null;
+
+  if (typeof contentValue === "string") {
+    content = contentValue;
+  } else if (contentValue === null) {
+    content = null;
+  } else {
+    throw new Error("The conversation RPC returned invalid message data.");
+  }
 
   if (
     typeof id !== "string" ||
     typeof conversationId !== "string" ||
     typeof senderId !== "string" ||
-    (typeof content !== "string" && content !== null) ||
     !Array.isArray(attachments) ||
     typeof isRead !== "boolean" ||
     typeof createdAt !== "string"
