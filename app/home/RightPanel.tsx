@@ -1179,7 +1179,9 @@ export default function RightPanel({
 
             <p className={`truncate text-xs ${subtleText}`}>
               {chat.kind === "group"
-                ? `${chat.membersCount ?? 0} members`
+                ? typeof chat.membersCount === "number"
+                  ? `${chat.membersCount} members`
+                  : "Group conversation"
                 : chat.isOnline
                   ? "Online"
                   : chat.subtitle || "Conversation"}

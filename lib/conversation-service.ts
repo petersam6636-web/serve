@@ -234,16 +234,9 @@ export async function getConversation(
   return { ...response, messages };
 }
 
-export interface GroupConversation {
-  id: string;
-  conversation_id: string;
-  name: string;
-  description: string | null;
-  group_logo: string | null;
-  created_by: string;
-  created_at: string;
+export type GroupConversation = ConversationGroupRecord & {
   members_count?: number;
-}
+};
 
 export interface RecentConversationSummary {
   lastMessageAt: string;
@@ -436,7 +429,7 @@ export async function getUserGroups(): Promise<GroupConversation[]> {
     throw new Error(formatSupabaseError(error));
   }
 
-  if (data === null) return [];
+  if (data == null) return [];
   if (!Array.isArray(data)) {
     throw new Error("The getUserGroups function returned invalid group data.");
   }
@@ -571,7 +564,7 @@ export async function createGroupConversation(
   }
 
   return {
-    ...(group as ConversationGroupRecord),
+    ...parseGroup(group),
     members_count: userIds.length,
   };
 }
