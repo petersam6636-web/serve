@@ -323,21 +323,22 @@ export default function HomePage({
           event: "INSERT",
           schema: "public",
           table: "conversations",
-          filter: `sender_id=neq.${authenticatedUserId}`,
         },
         (payload) => {
+          const incomingMessage = payload.new;
+          if (
+            typeof incomingMessage !== "object" ||
+            incomingMessage === null ||
+            !("sender_id" in incomingMessage) ||
+            incomingMessage.sender_id === authenticatedUserId
+          ) {
+            return;
+          }
+
           if (preferences.soundNotifications) {
-            const incomingMessage = payload.new;
-            if (
-              typeof incomingMessage === "object" &&
-              incomingMessage !== null &&
-              "sender_id" in incomingMessage &&
-              incomingMessage.sender_id !== authenticatedUserId
-            ) {
-              void playReceivedSound().catch((error: unknown) => {
-                console.error("Could not play the received-message sound:", error);
-              });
-            }
+            void playReceivedSound().catch((error: unknown) => {
+              console.error("Could not play the received-message sound:", error);
+            });
           }
 
           if (refreshTimer) clearTimeout(refreshTimer);
