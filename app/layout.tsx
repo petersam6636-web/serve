@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from "next";
+import type { ReactNode } from "react";
 import ContextFile from "@/lib/ContextFile";
 import "./globals.css";
 
@@ -11,7 +12,9 @@ export const viewport: Viewport = {
   themeColor: "#7C3AED",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: ReactNode }>) {
   return (
     <html
       className="scheme-light dark:scheme-dark"

@@ -4,11 +4,16 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from "react";
 import { useRouter } from "next/navigation";
 import useApp from "@/lib/useApp";
 import { supabase } from "@/lib/supabase-client.js";
+import {
+  playMessageReceivedSound,
+  unlockChatAudio,
+} from "@/lib/chat-sounds";
 import {
   getThemeSnapshot,
   subscribeToTheme,
@@ -227,10 +232,34 @@ export default function HomePage({
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const messageCacheRef = useRef(new Map<string, ChatMessageItem[]>());
+
+  useEffect(() => {
+    if (!selectedChatId || conversationUserId !== selectedChatId) return;
+    const cache = messageCacheRef.current;
+    const cacheKey = `${authenticatedUserId}:${selectedChatId}`;
+    cache.delete(cacheKey);
+    cache.set(cacheKey, messages);
+    if (cache.size > 20) {
+      const oldestKey = cache.keys().next().value;
+      if (oldestKey) cache.delete(oldestKey);
+    }
+  }, [authenticatedUserId, selectedChatId, conversationUserId, messages]);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
   }, [authenticatedUserId, setAuthenticatedId]);
+
+  useEffect(() => {
+    const unlockAudio = () => unlockChatAudio();
+    document.addEventListener("pointerdown", unlockAudio, { once: true });
+    document.addEventListener("keydown", unlockAudio, { once: true });
+
+    return () => {
+      document.removeEventListener("pointerdown", unlockAudio);
+      document.removeEventListener("keydown", unlockAudio);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -270,7 +299,19 @@ export default function HomePage({
           table: "conversations",
           filter: `sender_id=neq.${authenticatedUserId}`,
         },
-        () => {
+        (payload) => {
+          if (preferences.soundNotifications) {
+            const incomingMessage = payload.new;
+            if (
+              typeof incomingMessage === "object" &&
+              incomingMessage !== null &&
+              "sender_id" in incomingMessage &&
+              incomingMessage.sender_id !== authenticatedUserId
+            ) {
+              playMessageReceivedSound();
+            }
+          }
+
           if (refreshTimer) clearTimeout(refreshTimer);
           refreshTimer = setTimeout(() => {
             void getUnreadConversationSummaries(authenticatedUserId)
@@ -326,7 +367,7 @@ export default function HomePage({
       if (refreshTimer) clearTimeout(refreshTimer);
       void supabase.removeChannel(channel);
     };
-  }, [authenticatedUserId]);
+  }, [authenticatedUserId, preferences.soundNotifications]);
 
   useEffect(() => {
     let active = true;
@@ -481,17 +522,20 @@ export default function HomePage({
 
     setConversationId(null);
     setConversationUserId(null);
-    setMessages([]);
     setMessagesError(null);
 
     if (!selectedChatId) {
+      setMessages([]);
       setIsLoadingMessages(false);
       return () => {
         active = false;
       };
     }
 
-    setIsLoadingMessages(true);
+    const cacheKey = `${authenticatedUserId}:${selectedChatId}`;
+    const cachedMessages = messageCacheRef.current.get(cacheKey);
+    setMessages(cachedMessages ?? []);
+    setIsLoadingMessages(cachedMessages === undefined);
 
     const loadConversation = () =>
       selectedChat?.kind === "group"
@@ -558,10 +602,14 @@ export default function HomePage({
       .catch((error: unknown) => {
         console.error("Failed to load conversation:", error);
         if (active) {
-          setMessagesError(
+          const message =
             error instanceof Error
               ? error.message
-              : "Could not load this conversation."
+              : "Could not load this conversation.";
+          setMessagesError(
+            messageCacheRef.current.has(cacheKey)
+              ? `Could not refresh the conversation. Showing saved messages. ${message}`
+              : message
           );
         }
       })
