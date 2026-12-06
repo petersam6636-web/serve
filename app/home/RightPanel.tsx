@@ -1019,13 +1019,7 @@ export default function RightPanel({
             </div>
           )}
 
-          <div
-            className={`shrink-0 border-t ${
-              isDark
-                ? "border-[#302844] bg-[#151225]"
-                : "border-slate-200 bg-white"
-            }`}
-          >
+          <div className="shrink-0">
             <ChatInput
               theme={theme}
               onSend={async (payload) => {
