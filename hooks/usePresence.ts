@@ -93,7 +93,7 @@ export function usePresence(
       const updateOnlineState = () => {
         if (!active) return;
         const isOnline = Object.values(channel.presenceState()).some(
-          (sessions) => sessions.length > 0
+          (sessions) => Array.isArray(sessions) && sessions.length > 0
         );
         setPeerOnline(isOnline);
       };
