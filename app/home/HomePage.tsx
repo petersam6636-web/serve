@@ -28,10 +28,10 @@ import {
   hydrateRealtimeMessage,
   markConversationMessagesRead,
   sendConversationMessage,
-  createGroupConversation,
   deleteConversationMessage,
   type GroupConversation,
 } from "@/lib/conversation-service";
+import { createGroup } from "@/lib/actions/createGroup";
 import type { Message } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 
@@ -829,19 +829,16 @@ export default function HomePage({
     participantUserIds: string[],
     groupLogo: File | null
   ) => {
-    const group = await createGroupConversation(
-      authenticatedUserId,
-      name,
-      description,
-      participantUserIds,
+    await createGroup(
+      {
+        name,
+        description,
+        user_ids: participantUserIds,
+        group_logo: null,
+      },
       groupLogo
     );
-    const chat = toGroupChat(group);
-    setGroups((current) => [
-      chat,
-      ...current.filter((item) => item.id !== chat.id),
-    ]);
-    setSelectedChatId(chat.id);
+    setSelectedChatId(null);
     setActiveView("conversation");
   };
 

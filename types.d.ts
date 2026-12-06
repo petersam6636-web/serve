@@ -51,6 +51,13 @@ export interface ConversationGroupRecord {
   created_at: string;
 }
 
+export interface CreateGroupParams {
+  name: string;
+  user_ids: string[];
+  description?: string | null;
+  group_logo?: string | null;
+}
+
 type ProfileRow = Member;
 
 export type MemberProfile = Pick<
