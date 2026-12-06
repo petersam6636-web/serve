@@ -462,7 +462,7 @@ export default function LeftPanel({
               Could not load linked members
             </p>
 
-            <p className="mt-2 text-xs text-slate-500">
+            <p className="mt-2 break-words text-xs text-slate-500">
               {error}
             </p>
           </div>
