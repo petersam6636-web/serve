@@ -64,6 +64,11 @@ export default function HomePage({
   const { setAuthenticatedId } = useApp();
   const router = useRouter();
 
+  const [unreadSummaries, setUnreadSummaries] = useState<
+    Awaited<ReturnType<typeof getUnreadConversationSummaries>>
+  >({});
+  const [unreadError, setUnreadError] = useState<string | null>(null);
+
   const chats: ChatListItem[] = useMemo(
     () =>
       members.map((member) => ({
@@ -119,10 +124,6 @@ export default function HomePage({
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
-  const [unreadSummaries, setUnreadSummaries] = useState<
-    Awaited<ReturnType<typeof getUnreadConversationSummaries>>
-  >({});
-  const [unreadError, setUnreadError] = useState<string | null>(null);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
