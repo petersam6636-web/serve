@@ -107,9 +107,15 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
         });
         const result: unknown = await response.json();
 
+        if (response.status === 401) {
+          const nextPath = `/link?id=${encodeURIComponent(ownerId)}`;
+          router.replace(`/?next=${encodeURIComponent(nextPath)}`);
+          return;
+        }
+
         if (
-          response.status === 401 ||
-          (isAcceptLinkResponse(result) && result.status === "unauthorized")
+          isAcceptLinkResponse(result) &&
+          result.status === "unauthorized"
         ) {
           const nextPath = `/link?id=${encodeURIComponent(ownerId)}`;
           router.replace(`/?next=${encodeURIComponent(nextPath)}`);
