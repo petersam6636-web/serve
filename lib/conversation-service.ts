@@ -73,7 +73,7 @@ function parseMessage(value: unknown): Message {
     conversation_id: conversationId,
     sender_id: senderId,
     content,
-    attachments,
+    attachments: attachments.map(parseAttachment),
     is_read: isRead,
     created_at: createdAt,
     ...(typeof updatedAt === "string" ? { updated_at: updatedAt } : {}),
@@ -286,7 +286,9 @@ export async function sendConversationMessage(
 
       if (error) {
         console.error("Attachment upload failed:", error);
-        throw new Error(`Could not upload "${file.name}".`);
+        throw new Error(
+          `Could not upload "${file.name}": ${formatSupabaseError(error)}`
+        );
       }
 
       uploadedPaths.push(path);
@@ -300,7 +302,7 @@ export async function sendConversationMessage(
 
     const attachments = await signAttachments(storedAttachments);
     const { data, error } = await supabase
-      .from("conversations")
+      .from(TABLES.CONVERSATIONS)
       .insert({
         conversation_id: conversationId,
         sender_id: senderId,

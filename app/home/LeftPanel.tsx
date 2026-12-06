@@ -420,117 +420,117 @@ export default function LeftPanel({
           </div>
         ) : (
           <>
-          {unreadError && (
-            <p
-              role="alert"
-              className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-            >
-              Could not load unread messages: {unreadError}
-            </p>
-          )}
-          <div className="space-y-1">
-            {filteredChats.map((chat) => {
-              const active =
-                selectedChatId === chat.id;
+            {unreadError && (
+              <p
+                role="alert"
+                className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+              >
+                Could not load unread messages: {unreadError}
+              </p>
+            )}
+            <div className="space-y-1">
+              {filteredChats.map((chat) => {
+                const active =
+                  selectedChatId === chat.id;
 
-              const unread = chat.unreadCount ?? 0;
+                const unread = chat.unreadCount ?? 0;
 
-              return (
-                <button
-                  type="button"
-                  key={chat.id}
-                  onClick={() => onSelectChat(chat.id)}
-                  className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
-                    active
-                      ? isDark
-                        ? "bg-[#452577]"
-                        : "bg-emerald-50"
-                      : isDark
-                        ? "hover:bg-[#151225]"
-                        : "hover:bg-slate-50"
-                  }`}
-                >
-                  <Avatar
-                    name={chat.title}
-                    url={chat.avatarUrl}
-                    online={chat.isOnline}
-                  />
+                return (
+                  <button
+                    type="button"
+                    key={chat.id}
+                    onClick={() => onSelectChat(chat.id)}
+                    className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
+                      active
+                        ? isDark
+                          ? "bg-[#452577]"
+                          : "bg-emerald-50"
+                        : isDark
+                          ? "hover:bg-[#151225]"
+                          : "hover:bg-slate-50"
+                    }`}
+                  >
+                    <Avatar
+                      name={chat.title}
+                      url={chat.avatarUrl}
+                      online={chat.isOnline}
+                    />
 
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex min-w-0 items-center gap-2">
-                        <span className="truncate text-sm font-semibold">
-                          {chat.title}
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span className="truncate text-sm font-semibold">
+                            {chat.title}
+                          </span>
+
+                          {chat.kind === "group" && (
+                            <Users
+                              size={13}
+                              className="shrink-0 text-emerald-500"
+                            />
+                          )}
+
+                          {chat.kind === "support" && (
+                            <Headphones
+                              size={13}
+                              className="shrink-0 text-emerald-500"
+                            />
+                          )}
+                        </div>
+
+                        <span
+                          className={`shrink-0 text-[10px] ${
+                            unread > 0
+                              ? "font-semibold text-emerald-500"
+                              : isDark
+                                ? "text-emerald-100/40"
+                                : "text-slate-400"
+                          }`}
+                        >
+                          {formatChatTime(chat.lastMessageAt)}
                         </span>
+                      </div>
 
-                        {chat.kind === "group" && (
-                          <Users
-                            size={13}
-                            className="shrink-0 text-emerald-500"
-                          />
-                        )}
+                      <div className="mt-1 flex items-center justify-between gap-2">
+                        <p
+                          className={`truncate text-xs ${
+                            isDark
+                              ? "text-emerald-100/50"
+                              : "text-slate-500"
+                          }`}
+                        >
+                          {chat.preview ||
+                            (chat.kind === "group"
+                              ? "Group conversation"
+                              : chat.kind === "support"
+                                ? "Support conversation"
+                                : "Start a conversation")}
+                        </p>
 
-                        {chat.kind === "support" && (
-                          <Headphones
-                            size={13}
-                            className="shrink-0 text-emerald-500"
-                          />
+                        {unread > 0 && (
+                          <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold text-white">
+                            {unread > 99 ? "99+" : unread}
+                          </span>
                         )}
                       </div>
 
-                      <span
-                        className={`shrink-0 text-[10px] ${
-                          unread > 0
-                            ? "font-semibold text-emerald-500"
-                            : isDark
-                              ? "text-emerald-100/40"
-                              : "text-slate-400"
-                        }`}
-                      >
-                        {formatChatTime(chat.lastMessageAt)}
-                      </span>
+                      {chat.kind === "group" &&
+                        typeof chat.membersCount === "number" && (
+                          <p
+                            className={`mt-1 text-[10px] ${
+                              isDark
+                                ? "text-emerald-200/40"
+                                : "text-slate-400"
+                            }`}
+                          >
+                            {chat.membersCount} members
+                          </p>
+                        )}
                     </div>
-
-                    <div className="mt-1 flex items-center justify-between gap-2">
-                      <p
-                        className={`truncate text-xs ${
-                          isDark
-                            ? "text-emerald-100/50"
-                            : "text-slate-500"
-                        }`}
-                      >
-                        {chat.preview ||
-                          (chat.kind === "group"
-                            ? "Group conversation"
-                            : chat.kind === "support"
-                              ? "Support conversation"
-                              : "Start a conversation")}
-                      </p>
-
-                      {unread > 0 && (
-                        <span className="flex h-5 min-w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 px-1.5 text-[10px] font-bold text-white">
-                          {unread > 99 ? "99+" : unread}
-                        </span>
-                      )}
-                    </div>
-
-                    {chat.kind === "group" &&
-                      typeof chat.membersCount === "number" && (
-                        <p
-                          className={`mt-1 text-[10px] ${
-                            isDark
-                              ? "text-emerald-200/40"
-                              : "text-slate-400"
-                          }`}
-                        >
-                          {chat.membersCount} members
-                        </p>
-                      )}
-                  </div>
-                </button>
-              );
-            })}
-          </div>
+                  </button>
+                );
+              })}
+            </div>
           </>
         )}
       </div>
