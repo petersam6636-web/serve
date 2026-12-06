@@ -24,7 +24,6 @@ import {
   Lock,
   LogOut,
   Copy,
-  MoreHorizontal,
   Trash2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -77,7 +76,8 @@ interface RightPanelProps {
   onCreateGroup?: (
     name: string,
     description: string,
-    participantUserIds: string[]
+    participantUserIds: string[],
+    groupLogo: string | null
   ) => Promise<void>;
 
   onThemeChange: (theme: ChatTheme) => void;
@@ -282,6 +282,7 @@ export default function RightPanel({
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
+  const [groupLogo, setGroupLogo] = useState("");
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
@@ -311,6 +312,7 @@ export default function RightPanel({
     if (view !== "create-group") return;
     setGroupName("");
     setGroupDescription("");
+    setGroupLogo("");
     setSelectedGroupMembers([]);
     setGroupError(null);
   }, [view]);
@@ -398,7 +400,8 @@ export default function RightPanel({
       await onCreateGroup(
         groupName,
         groupDescription,
-        selectedGroupMembers
+        selectedGroupMembers,
+        groupLogo.trim() || null
       );
     } catch (error) {
       console.error("Could not create group:", error);
@@ -890,6 +893,42 @@ export default function RightPanel({
 
             <div>
               <label
+                htmlFor="group-logo"
+                className="mb-2 block text-sm font-semibold"
+              >
+                Group logo <span className={subtleText}>(optional image URL)</span>
+              </label>
+              <input
+                id="group-logo"
+                type="url"
+                value={groupLogo}
+                onChange={(event) => setGroupLogo(event.target.value)}
+                placeholder="https://example.com/group-logo.png"
+                className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                  isDark
+                    ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
+                    : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"
+                }`}
+              />
+              {groupLogo.trim() && (
+                <div className="mt-3 flex items-center gap-3">
+                  <div className="size-14 overflow-hidden rounded-2xl border border-[#E8E2F0] bg-[#F1EDFA] dark:border-[#302844] dark:bg-[#201A35]">
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={groupLogo}
+                      alt="Group logo preview"
+                      className="size-full object-cover"
+                    />
+                  </div>
+                  <span className={`text-xs ${subtleText}`}>
+                    Logo preview
+                  </span>
+                </div>
+              )}
+            </div>
+
+            <div>
+              <label
                 htmlFor="group-description"
                 className="mb-2 block text-sm font-semibold"
               >
@@ -1304,32 +1343,6 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => event.preventDefault()}
                     >
-                      {chat.kind !== "group" && (
-                      <button
-                        type="button"
-                        aria-label="Message options"
-                        title="Message options (hold a message for more options)"
-                        onPointerDown={(event) => {
-                          event.stopPropagation();
-                          clearMessageLongPress();
-                        }}
-                        onClick={() =>
-                          setContextMenuMessageId((current) =>
-                            current === message.id ? null : message.id
-                          )
-                        }
-                        className={`absolute -right-2 -top-2 z-10 flex size-7 items-center justify-center rounded-full shadow transition ${
-                          isMine
-                            ? "bg-[#6D28D9] text-white hover:bg-[#5B21B6]"
-                            : isDark
-                              ? "bg-[#201A35] text-[#C4B5FD] hover:bg-[#302844]"
-                              : "bg-white text-[#6D28D9] hover:bg-[#F1EDFA]"
-                        }`}
-                      >
-                        <MoreHorizontal size={16} />
-                      </button>
-                      )}
-
                       {chat.kind !== "group" &&
                         contextMenuMessageId === message.id && (
                         <div

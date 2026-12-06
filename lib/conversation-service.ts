@@ -4,6 +4,7 @@ import type {
   Json,
   MessageAttachment,
   Message,
+  ConversationGroup as ConversationGroupRecord,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import { TABLES } from "@/tableNames";
@@ -238,9 +239,10 @@ export interface GroupConversation {
   conversation_id: string;
   name: string;
   description: string | null;
+  group_logo: string | null;
   created_by: string;
   created_at: string;
-  members_count: number;
+  members_count?: number;
 }
 
 export interface RecentConversationSummary {
@@ -398,64 +400,56 @@ export async function getRecentConversationSummaries(
   return summaries;
 }
 
-export async function getUserGroups(userId: string): Promise<GroupConversation[]> {
-  const { data: memberships, error: membershipError } = await supabase
-    .from(TABLES.CONVERSATION_MEMBERS)
-    .select("conversation_id")
-    .eq("user_id", userId);
-
-  if (membershipError) {
-    console.error("Could not load group memberships:", membershipError);
-    throw new Error(formatSupabaseError(membershipError));
+function parseGroup(value: unknown): GroupConversation {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.conversation_id !== "string" ||
+    typeof value.name !== "string" ||
+    (value.description !== null && typeof value.description !== "string") ||
+    (value.group_logo !== null && typeof value.group_logo !== "string") ||
+    typeof value.created_by !== "string" ||
+    typeof value.created_at !== "string"
+  ) {
+    throw new Error("The getUserGroups function returned invalid group data.");
   }
 
-  const conversationIds = [
-    ...new Set((memberships ?? []).map((membership) => membership.conversation_id)),
-  ];
-  if (conversationIds.length === 0) return [];
+  return {
+    id: value.id,
+    conversation_id: value.conversation_id,
+    name: value.name,
+    description: value.description,
+    group_logo: value.group_logo,
+    created_by: value.created_by,
+    created_at: value.created_at,
+    ...(typeof value.members_count === "number"
+      ? { members_count: value.members_count }
+      : {}),
+  };
+}
 
-  const { data: groups, error: groupsError } = await supabase
-    .from(TABLES.CONVERSATION_GROUPS)
-    .select("id, conversation_id, name, description, created_by, created_at")
-    .in("conversation_id", conversationIds);
+export async function getUserGroups(): Promise<GroupConversation[]> {
+  const { data, error } = await supabase.rpc("getUserGroups");
 
-  if (groupsError) {
-    console.error("Could not load groups:", groupsError);
-    throw new Error(formatSupabaseError(groupsError));
+  if (error) {
+    console.error("Get user groups error:", error);
+    throw new Error(formatSupabaseError(error));
   }
 
-  if (!groups?.length) return [];
-
-  const groupConversationIds = groups.map((group) => group.conversation_id);
-  const { data: groupMemberships, error: countError } = await supabase
-    .from(TABLES.CONVERSATION_MEMBERS)
-    .select("conversation_id")
-    .in("conversation_id", groupConversationIds);
-
-  if (countError) {
-    console.error("Could not count group members:", countError);
-    throw new Error(formatSupabaseError(countError));
+  if (data === null) return [];
+  if (!Array.isArray(data)) {
+    throw new Error("The getUserGroups function returned invalid group data.");
   }
 
-  const counts = new Map<string, number>();
-  for (const membership of groupMemberships ?? []) {
-    counts.set(
-      membership.conversation_id,
-      (counts.get(membership.conversation_id) ?? 0) + 1
-    );
-  }
-
-  return groups.map((group) => ({
-    ...group,
-    members_count: counts.get(group.conversation_id) ?? 0,
-  }));
+  return data.map(parseGroup);
 }
 
 export async function createGroupConversation(
   userId: string,
   name: string,
   description: string,
-  participantUserIds: string[]
+  participantUserIds: string[],
+  groupLogo: string | null
 ): Promise<GroupConversation> {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error("Enter a name for the group.");
@@ -492,9 +486,10 @@ export async function createGroupConversation(
       id: conversation.id,
       name: trimmedName,
       description: description.trim() || null,
+      group_logo: groupLogo,
       created_by: userId,
     })
-    .select("id, conversation_id, name, description, created_by, created_at")
+    .select("id, conversation_id, name, description, group_logo, created_by, created_at")
     .single();
 
   if (groupError) {
@@ -509,6 +504,35 @@ export async function createGroupConversation(
     throw new Error(formatSupabaseError(groupError));
   }
 
+  const { error: groupMembersError } = await supabase
+    .from(TABLES.USER_GROUPS)
+    .insert(
+      userIds.map((participantId) => ({
+        group_id: group.id,
+        user_id: participantId,
+      }))
+    );
+
+  if (groupMembersError) {
+    console.error("Could not add group members:", groupMembersError);
+    const { error: groupCleanupError } = await supabase
+      .from(TABLES.CONVERSATION_GROUPS)
+      .delete()
+      .eq("id", group.id);
+    if (groupCleanupError) {
+      console.error("Could not clean up group details:", groupCleanupError);
+    }
+
+    const { error: conversationCleanupError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .delete()
+      .eq("id", conversation.id);
+    if (conversationCleanupError) {
+      console.error("Could not clean up the new group conversation:", conversationCleanupError);
+    }
+    throw new Error(formatSupabaseError(groupMembersError));
+  }
+
   const { error: participantsError } = await supabase
     .from(TABLES.CONVERSATION_MEMBERS)
     .insert(
@@ -520,6 +544,14 @@ export async function createGroupConversation(
 
   if (participantsError) {
     console.error("Could not add group members:", participantsError);
+    const { error: groupMembersCleanupError } = await supabase
+      .from(TABLES.USER_GROUPS)
+      .delete()
+      .eq("group_id", group.id);
+    if (groupMembersCleanupError) {
+      console.error("Could not clean up group membership records:", groupMembersCleanupError);
+    }
+
     const { error: groupCleanupError } = await supabase
       .from(TABLES.CONVERSATION_GROUPS)
       .delete()
@@ -538,7 +570,10 @@ export async function createGroupConversation(
     throw new Error(formatSupabaseError(participantsError));
   }
 
-  return { ...group, members_count: userIds.length };
+  return {
+    ...(group as ConversationGroupRecord),
+    members_count: userIds.length,
+  };
 }
 
 export async function getGroupConversation(

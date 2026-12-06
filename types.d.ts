@@ -41,6 +41,16 @@ export interface Member {
 
 export type GetMembersResponse = Member[];
 
+export interface ConversationGroupRecord {
+  id: string;
+  conversation_id: string;
+  name: string;
+  description: string | null;
+  group_logo: string | null;
+  created_by: string;
+  created_at: string;
+}
+
 type ProfileRow = Member;
 
 export type MemberProfile = Pick<
@@ -143,19 +153,13 @@ export type Database = {
 
       // Group conversation details
       conversation_groups: Table<
-        {
-          id: string;
-          conversation_id: string;
-          name: string;
-          description: string | null;
-          created_by: string;
-          created_at: string;
-        },
+        ConversationGroupRecord,
         {
           id: string;
           conversation_id?: never;
           name: string;
           description?: string | null;
+          group_logo?: string | null;
           created_by: string;
           created_at?: string;
         },
@@ -164,7 +168,29 @@ export type Database = {
           conversation_id?: never;
           name?: string;
           description?: string | null;
+          group_logo?: string | null;
           created_by?: string;
+          created_at?: string;
+        }
+      >;
+
+      user_groups: Table<
+        {
+          id: string;
+          user_id: string;
+          group_id: string;
+          created_at: string;
+        },
+        {
+          id?: string;
+          user_id: string;
+          group_id: string;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          user_id?: string;
+          group_id?: string;
           created_at?: string;
         }
       >;
@@ -279,6 +305,10 @@ export type Database = {
         };
         Returns: GetConversationResponse;
       };
+      getUserGroups: {
+        Args: Record<string, never>;
+        Returns: ConversationGroupRecord[];
+      };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -310,6 +340,7 @@ export type Profile = Tables<"profiles">;
 export type Conversation = Tables<"conversations">;
 export type ConversationMember = Tables<"conversation_members">;
 export type ConversationGroup = Tables<"conversation_groups">;
+export type UserGroup = Tables<"user_groups">;
 export type UserLink = Tables<"links">;
 export type UserPresence = Tables<"user_presence">;
 export type AdminMessage = Tables<"admin_message">;
@@ -323,6 +354,7 @@ export type ProfileInsert = TablesInsert<"profiles">;
 export type ConversationInsert = TablesInsert<"conversations">;
 export type ConversationMemberInsert = TablesInsert<"conversation_members">;
 export type ConversationGroupInsert = TablesInsert<"conversation_groups">;
+export type UserGroupInsert = TablesInsert<"user_groups">;
 export type UserLinkInsert = TablesInsert<"links">;
 export type UserPresenceInsert = TablesInsert<"user_presence">;
 export type AdminMessageInsert = TablesInsert<"admin_message">;
@@ -336,6 +368,7 @@ export type ProfileUpdate = TablesUpdate<"profiles">;
 export type ConversationUpdate = TablesUpdate<"conversations">;
 export type ConversationMemberUpdate = TablesUpdate<"conversation_members">;
 export type ConversationGroupUpdate = TablesUpdate<"conversation_groups">;
+export type UserGroupUpdate = TablesUpdate<"user_groups">;
 export type UserLinkUpdate = TablesUpdate<"links">;
 export type UserPresenceUpdate = TablesUpdate<"user_presence">;
 export type AdminMessageUpdate = TablesUpdate<"admin_message">;

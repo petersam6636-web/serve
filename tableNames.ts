@@ -11,6 +11,7 @@ export const TABLES = {
   CONVERSATIONS: "conversations",
   CONVERSATION_MEMBERS: "conversation_members",
   CONVERSATION_GROUPS: "conversation_groups",
+  USER_GROUPS: "user_groups",
   LINKS: "links",
   USER_PRESENCE: "user_presence",
   ADMIN_MESSAGE: "admin_message",

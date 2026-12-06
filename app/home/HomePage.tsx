@@ -110,8 +110,9 @@ function toGroupChat(group: GroupConversation): ChatListItem {
     id: group.conversation_id,
     title: group.name,
     subtitle: group.description,
+    avatarUrl: group.group_logo,
     kind: "group",
-    preview: group.description || `${group.members_count} members`,
+    preview: group.description || "Group conversation",
     lastMessageAt: group.created_at,
     membersCount: group.members_count,
   };
@@ -284,7 +285,7 @@ export default function HomePage({
   useEffect(() => {
     let active = true;
 
-    void getUserGroups(authenticatedUserId)
+    void getUserGroups()
       .then((loadedGroups) => {
         if (active) {
           setGroups(loadedGroups.map(toGroupChat));
@@ -616,13 +617,15 @@ export default function HomePage({
   const handleCreateGroup = async (
     name: string,
     description: string,
-    participantUserIds: string[]
+    participantUserIds: string[],
+    groupLogo: string | null
   ) => {
     const group = await createGroupConversation(
       authenticatedUserId,
       name,
       description,
-      participantUserIds
+      participantUserIds,
+      groupLogo
     );
     const chat = toGroupChat(group);
     setGroups((current) => [
