@@ -13,6 +13,14 @@ import {
   subscribeToTheme,
   setAppTheme,
 } from "@/lib/theme";
+import {
+  getConversation,
+  getMessageAttachments,
+  hydrateRealtimeMessage,
+  sendConversationMessage,
+} from "@/lib/conversation-service";
+import type { Message } from "@/types";
+import type { ChatInputPayload } from "@/components/ChatInput";
 
 import LeftPanel from "./LeftPanel";
 import RightPanel from "./RightPanel";
@@ -32,6 +40,17 @@ const DEFAULT_PREFERENCES: ChatPreferences = {
   readReceipts: true,
   showOnlineStatus: true,
 };
+
+function toChatMessage(message: Message): ChatMessageItem {
+  return {
+    id: message.id,
+    sender_id: message.sender_id,
+    content: message.content,
+    attachments: getMessageAttachments(message),
+    created_at: message.created_at,
+    delivery_status: message.is_read ? "read" : undefined,
+  };
+}
 
 export default function HomePage({
   authenticatedUserId,
@@ -56,7 +75,6 @@ export default function HomePage({
   );
   const isLoadingChats = false;
   const chatsError = membersError;
-  const messagesByChatId: Record<string, ChatMessageItem[]> = {};
 
   // ==========================================
   // SHARED STATE
@@ -75,6 +93,10 @@ export default function HomePage({
     useState<ChatPreferences>(DEFAULT_PREFERENCES);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [messages, setMessages] = useState<ChatMessageItem[]>([]);
+  const [isLoadingMessages, setIsLoadingMessages] = useState(false);
+  const [messagesError, setMessagesError] = useState<string | null>(null);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
@@ -139,6 +161,94 @@ export default function HomePage({
     chats.find((chat) => chat.id === selectedChatId) ??
     null;
 
+  useEffect(() => {
+    let active = true;
+
+    setConversationId(null);
+    setMessages([]);
+    setMessagesError(null);
+
+    if (!selectedChatId) {
+      setIsLoadingMessages(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setIsLoadingMessages(true);
+
+    void getConversation(authenticatedUserId, selectedChatId)
+      .then((conversation) => {
+        if (!active) return;
+        setConversationId(conversation.conversationId);
+        setMessages(conversation.messages.map(toChatMessage));
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load conversation:", error);
+        if (active) {
+          setMessagesError(
+            error instanceof Error
+              ? error.message
+              : "Could not load this conversation."
+          );
+        }
+      })
+      .finally(() => {
+        if (active) setIsLoadingMessages(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId, selectedChatId]);
+
+  useEffect(() => {
+    if (!conversationId || !selectedChatId) return;
+
+    const channel = supabase
+      .channel(`conversation:${conversationId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "conversations",
+          filter: `conversation_id=eq.${conversationId}`,
+        },
+        (payload) => {
+          void hydrateRealtimeMessage(payload.new)
+            .then((message: Message) => {
+              setMessages((current) => {
+                if (current.some((item) => item.id === message.id)) {
+                  return current;
+                }
+
+                return [...current, toChatMessage(message)].sort(
+                  (left, right) =>
+                    new Date(left.created_at).getTime() -
+                    new Date(right.created_at).getTime()
+                );
+              });
+            })
+            .catch((error: unknown) => {
+              console.error("Could not load a new message:", error);
+              setMessagesError("A new message could not be displayed.");
+            });
+        }
+      )
+      .subscribe((status) => {
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          setMessagesError(
+            "Live message updates are unavailable. Refresh to reconnect."
+          );
+        }
+      });
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [conversationId, selectedChatId]);
+
   // ==========================================
   // OPEN CONVERSATION
   // ==========================================
@@ -146,6 +256,30 @@ export default function HomePage({
   const handleSelectChat = (chatId: string) => {
     setSelectedChatId(chatId);
     setActiveView("conversation");
+  };
+
+  const handleSendMessage = async (
+    recipientUserId: string,
+    payload: ChatInputPayload
+  ) => {
+    if (!conversationId || selectedChatId !== recipientUserId) {
+      throw new Error("The conversation is still loading. Please try again.");
+    }
+
+    const message = await sendConversationMessage(
+      conversationId,
+      authenticatedUserId,
+      payload
+    );
+
+    setMessages((current) => {
+      if (current.some((item) => item.id === message.id)) return current;
+      return [...current, toChatMessage(message)].sort(
+        (left, right) =>
+          new Date(left.created_at).getTime() -
+          new Date(right.created_at).getTime()
+      );
+    });
   };
 
   // ==========================================
@@ -276,14 +410,18 @@ export default function HomePage({
             currentUser={currentUser}
             chat={selectedChat}
             messages={
-              selectedChat
-                ? messagesByChatId[selectedChat.id] ?? []
+              selectedChat && selectedChat.id === selectedChatId
+                ? messages
                 : []
             }
+            isLoadingMessages={isLoadingMessages}
+            messagesError={messagesError}
+            isConversationReady={Boolean(conversationId)}
             view={activeView}
             theme={theme}
             preferences={preferences}
             onBack={handleBack}
+            onSendMessage={handleSendMessage}
             onThemeChange={handleThemeChange}
             onPreferencesChange={handlePreferencesChange}
             onSignOut={handleSignOut}

@@ -27,10 +27,19 @@ export interface ChatMessageItem {
   id: string;
   sender_id: string;
   content: string | null;
+  attachments: ChatAttachment[];
   created_at: string;
   message_type?: string | null;
   delivery_status?: string | null;
   sender_name?: string | null;
+}
+
+export interface ChatAttachment {
+  path: string;
+  name: string;
+  content_type: string;
+  size: number;
+  url?: string;
 }
 
 export interface ChatPreferences {

@@ -1,0 +1,240 @@
+import { supabase } from "@/lib/supabase-client.js";
+import type {
+  GetConversationResponse,
+  Message,
+} from "@/types";
+import type { ChatInputPayload } from "@/components/ChatInput";
+import type { ChatAttachment } from "@/app/home/chat.types";
+
+const ATTACHMENTS_BUCKET = "attachments";
+const SIGNED_URL_TTL_SECONDS = 60 * 60;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
+
+function parseMessage(value: unknown): Message {
+  if (
+    !isRecord(value) ||
+    typeof value.id !== "string" ||
+    typeof value.conversation_id !== "string" ||
+    typeof value.sender_id !== "string" ||
+    (typeof value.content !== "string" && value.content !== null) ||
+    !Array.isArray(value.attachments) ||
+    typeof value.is_read !== "boolean" ||
+    typeof value.created_at !== "string"
+  ) {
+    throw new Error("The conversation RPC returned invalid message data.");
+  }
+
+  return {
+    id: value.id,
+    conversation_id: value.conversation_id,
+    sender_id: value.sender_id,
+    content: value.content,
+    attachments: value.attachments,
+    is_read: value.is_read,
+    created_at: value.created_at,
+    ...(typeof value.updated_at === "string"
+      ? { updated_at: value.updated_at }
+      : {}),
+  };
+}
+
+function parseConversation(value: unknown): GetConversationResponse {
+  if (
+    !isRecord(value) ||
+    typeof value.conversation_id !== "string" ||
+    !Array.isArray(value.messages)
+  ) {
+    throw new Error("The conversation RPC returned an invalid response.");
+  }
+
+  return {
+    conversation_id: value.conversation_id,
+    messages: value.messages.map(parseMessage),
+  };
+}
+
+function parseAttachment(value: unknown): ChatAttachment {
+  if (
+    !isRecord(value) ||
+    typeof value.path !== "string" ||
+    typeof value.name !== "string" ||
+    typeof value.content_type !== "string" ||
+    typeof value.size !== "number"
+  ) {
+    throw new Error("A message contains invalid attachment data.");
+  }
+
+  return {
+    path: value.path,
+    name: value.name,
+    content_type: value.content_type,
+    size: value.size,
+    ...(typeof value.url === "string" ? { url: value.url } : {}),
+  };
+}
+
+async function signAttachments(
+  attachments: unknown[]
+): Promise<ChatAttachment[]> {
+  return Promise.all(
+    attachments.map(async (value) => {
+      const attachment = parseAttachment(value);
+      const { data, error } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .createSignedUrl(attachment.path, SIGNED_URL_TTL_SECONDS);
+
+      if (error) {
+        console.error("Could not create an attachment URL:", error);
+        throw new Error(`Could not load attachment "${attachment.name}".`);
+      }
+
+      return { ...attachment, url: data.signedUrl };
+    })
+  );
+}
+
+export async function getConversation(
+  userId: string,
+  otherUserId: string
+): Promise<{ conversationId: string; messages: Message[] }> {
+  if (!userId || !otherUserId) {
+    throw new Error("Both user IDs are required.");
+  }
+
+  if (userId === otherUserId) {
+    throw new Error("You cannot chat with yourself.");
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(authError.message);
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const { data, error } = await supabase.rpc("getConversation", {
+    p_user_id: userId,
+    p_other_user_id: otherUserId,
+  });
+
+  if (error) {
+    console.error("Get conversation error:", error);
+    throw new Error("Could not load this conversation. Please try again.");
+  }
+
+  if (!data) {
+    throw new Error("No conversation data returned.");
+  }
+
+  const response = parseConversation(data);
+  const messages = await Promise.all(
+    response.messages.map(async (message) => ({
+      ...message,
+      attachments: await signAttachments(message.attachments),
+    }))
+  );
+
+  return { conversationId: response.conversation_id, messages };
+}
+
+export async function sendConversationMessage(
+  conversationId: string,
+  senderId: string,
+  payload: ChatInputPayload
+): Promise<Message> {
+  if (!conversationId || !senderId) {
+    throw new Error("A conversation and sender are required.");
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(authError.message);
+  if (!user || user.id !== senderId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const uploadedPaths: string[] = [];
+
+  try {
+    const storedAttachments: ChatAttachment[] = [];
+
+    for (const file of payload.attachments) {
+      const safeName = file.name.replace(/[\\/\u0000-\u001f]/g, "_");
+      const path = `${senderId}/${conversationId}/${crypto.randomUUID()}-${safeName}`;
+      const { error } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .upload(path, file, {
+          cacheControl: "3600",
+          contentType: file.type || "application/octet-stream",
+          upsert: false,
+        });
+
+      if (error) {
+        console.error("Attachment upload failed:", error);
+        throw new Error(`Could not upload "${file.name}".`);
+      }
+
+      uploadedPaths.push(path);
+      storedAttachments.push({
+        path,
+        name: file.name,
+        content_type: file.type || "application/octet-stream",
+        size: file.size,
+      });
+    }
+
+    const attachments = await signAttachments(storedAttachments);
+    const { data, error } = await supabase
+      .from("conversations")
+      .insert({
+        conversation_id: conversationId,
+        sender_id: senderId,
+        content: payload.content || null,
+        attachments: storedAttachments,
+      })
+      .select()
+      .single();
+
+    if (error) {
+      console.error("Message insert failed:", error);
+      throw new Error("Your message could not be sent. Please try again.");
+    }
+
+    const message = parseMessage(data);
+    return { ...message, attachments };
+  } catch (error) {
+    if (uploadedPaths.length > 0) {
+      const { error: cleanupError } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .remove(uploadedPaths);
+
+      if (cleanupError) {
+        console.error("Could not clean up uploaded attachments:", cleanupError);
+      }
+    }
+
+    throw error;
+  }
+}
+
+export async function hydrateRealtimeMessage(value: unknown): Promise<Message> {
+  const message = parseMessage(value);
+
+  return {
+    ...message,
+    attachments: await signAttachments(message.attachments),
+  };
+}
+
+export function getMessageAttachments(message: Message): ChatAttachment[] {
+  return message.attachments.map(parseAttachment);
+}

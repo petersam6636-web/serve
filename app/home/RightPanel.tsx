@@ -4,13 +4,11 @@ import {
   useEffect,
   useRef,
   useState,
-  type KeyboardEvent,
 } from "react";
 
 import {
   ArrowLeft,
   MessageCircle,
-  Send,
   Users,
   Headphones,
   Sun,
@@ -27,6 +25,7 @@ import {
   Copy,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
+import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
 
 import type {
   ChatListItem,
@@ -54,11 +53,13 @@ interface RightPanelProps {
 
   messagesError?: string | null;
 
+  isConversationReady?: boolean;
+
   onBack: () => void;
 
   onSendMessage?: (
-    conversationId: string,
-    content: string
+    recipientUserId: string,
+    payload: ChatInputPayload
   ) => Promise<void> | void;
 
   onThemeChange: (theme: ChatTheme) => void;
@@ -206,6 +207,7 @@ export default function RightPanel({
   preferences,
   isLoadingMessages = false,
   messagesError,
+  isConversationReady = false,
   onBack,
   onSendMessage,
   onThemeChange,
@@ -217,8 +219,6 @@ export default function RightPanel({
   const isDark = theme === "dark";
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
-
-  const [messageText, setMessageText] = useState("");
 
   const [isSending, setIsSending] = useState(false);
 
@@ -246,42 +246,6 @@ export default function RightPanel({
       ...preferences,
       [key]: !preferences[key],
     });
-  };
-
-  const handleSend = async () => {
-    const content = messageText.trim();
-
-    if (!content || !chat || !onSendMessage || isSending) return;
-
-    setIsSending(true);
-    setSendError(null);
-
-    try {
-      await onSendMessage(chat.id, content);
-
-      setMessageText("");
-    } catch (error) {
-      setSendError(
-        error instanceof Error
-          ? error.message
-          : "Your message could not be sent. Please try again."
-      );
-    } finally {
-      setIsSending(false);
-    }
-  };
-
-  const handleKeyDown = (
-    event: KeyboardEvent<HTMLTextAreaElement>
-  ) => {
-    if (
-      event.key === "Enter" &&
-      !event.shiftKey &&
-      !event.nativeEvent.isComposing
-    ) {
-      event.preventDefault();
-      void handleSend();
-    }
   };
 
   const changeTheme = (nextTheme: ChatTheme) => {
@@ -962,9 +926,44 @@ export default function RightPanel({
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"
                       }`}
                     >
-                      <p className="whitespace-pre-wrap break-words text-sm leading-6">
-                        {body}
-                      </p>
+                      {body && (
+                        <p className="whitespace-pre-wrap break-words text-sm leading-6">
+                          {body}
+                        </p>
+                      )}
+
+                      {message.attachments.map((attachment) => (
+                        <a
+                          key={attachment.path}
+                          href={attachment.url}
+                          target="_blank"
+                          rel="noreferrer"
+                          download={attachment.name}
+                          className="mt-2 block max-w-full overflow-hidden rounded-xl"
+                        >
+                          {attachment.content_type.startsWith("image/") &&
+                          attachment.url ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={attachment.url}
+                              alt={attachment.name}
+                              className="max-h-72 max-w-full rounded-xl object-contain"
+                            />
+                          ) : (
+                            <span
+                              className={`block max-w-[260px] truncate rounded-lg px-3 py-2 text-xs ${
+                                isMine
+                                  ? "bg-white/15 text-white"
+                                  : isDark
+                                    ? "bg-white/5 text-white"
+                                    : "bg-slate-100 text-slate-700"
+                              }`}
+                            >
+                              {attachment.name}
+                            </span>
+                          )}
+                        </a>
+                      ))}
 
                       <div
                         className={`mt-2 flex items-center justify-end gap-1.5 ${
@@ -1011,50 +1010,38 @@ export default function RightPanel({
           )}
 
           <div
-            className={`shrink-0 border-t p-4 md:px-6 ${
+            className={`shrink-0 border-t ${
               isDark
                 ? "border-[#302844] bg-[#151225]"
                 : "border-slate-200 bg-white"
             }`}
           >
-            <div className="mx-auto flex max-w-4xl items-end gap-3">
-              <textarea
-                value={messageText}
-                onChange={(event) =>
-                  setMessageText(event.target.value)
+            <ChatInput
+              onSend={async (payload) => {
+                if (!chat || !onSendMessage || isSending) return;
+                setIsSending(true);
+                setSendError(null);
+                try {
+                  await onSendMessage(chat.id, payload);
+                } finally {
+                  setIsSending(false);
                 }
-                onKeyDown={handleKeyDown}
-                rows={1}
-                placeholder="Write a message..."
-                aria-label="Write a message"
-                disabled={isSending}
-                className={`max-h-32 min-h-12 min-w-0 flex-1 resize-none rounded-2xl border px-4 py-3 text-sm outline-none transition focus:border-emerald-500 focus:ring-2 focus:ring-emerald-500/10 disabled:opacity-60 ${
-                  isDark
-                    ? "border-[#302844] bg-[#090714] text-white placeholder:text-emerald-100/30"
-                    : "border-slate-200 bg-slate-50 text-slate-900 placeholder:text-slate-400"
-                }`}
-              />
-
-              <button
-                type="button"
-                onClick={() => void handleSend()}
-                disabled={!messageText.trim() || isSending}
-                aria-label="Send message"
-                className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-emerald-600 text-white shadow-lg shadow-emerald-600/20 transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {isSending ? (
-                  <span className="h-5 w-5 animate-spin rounded-full border-2 border-white/30 border-t-white" />
-                ) : (
-                  <Send size={19} />
-                )}
-              </button>
-            </div>
-
-            <p
-              className={`mx-auto mt-2 max-w-4xl text-[10px] ${subtleText}`}
-            >
-              Press Enter to send. Use Shift + Enter for a new line.
-            </p>
+              }}
+              onSendError={(error) => {
+                setSendError(
+                  error instanceof Error
+                    ? error.message
+                    : "Your message could not be sent. Please try again."
+                );
+              }}
+              disabled={!isConversationReady}
+              isSending={isSending}
+              placeholder={
+                conversationId
+                  ? "Write a message..."
+                  : "Opening conversation..."
+              }
+            />
           </div>
         </>
       ) : (
