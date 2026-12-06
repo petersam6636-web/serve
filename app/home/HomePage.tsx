@@ -10,10 +10,7 @@ import {
 import { useRouter } from "next/navigation";
 import useApp from "@/lib/useApp";
 import { supabase } from "@/lib/supabase-client.js";
-import {
-  playMessageReceivedSound,
-  unlockChatAudio,
-} from "@/lib/chat-sounds";
+import { playReceivedSound, unlockSound } from "@/components/PlaySound";
 import {
   getThemeSnapshot,
   subscribeToTheme,
@@ -153,6 +150,8 @@ export default function HomePage({
     Record<string, ChatActivity>
   >({});
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
+  const [showDeleteHint, setShowDeleteHint] = useState(false);
+  const deleteHintTimer = useRef<number | null>(null);
 
   const chats: ChatListItem[] = useMemo(
     () => {
@@ -251,13 +250,20 @@ export default function HomePage({
   }, [authenticatedUserId, setAuthenticatedId]);
 
   useEffect(() => {
-    const unlockAudio = () => unlockChatAudio();
+    const unlockAudio = () => {
+      void unlockSound().catch((error: unknown) => {
+        console.error("Could not enable chat sounds:", error);
+      });
+    };
     document.addEventListener("pointerdown", unlockAudio, { once: true });
     document.addEventListener("keydown", unlockAudio, { once: true });
 
     return () => {
       document.removeEventListener("pointerdown", unlockAudio);
       document.removeEventListener("keydown", unlockAudio);
+      if (deleteHintTimer.current !== null) {
+        window.clearTimeout(deleteHintTimer.current);
+      }
     };
   }, []);
 
@@ -308,7 +314,9 @@ export default function HomePage({
               "sender_id" in incomingMessage &&
               incomingMessage.sender_id !== authenticatedUserId
             ) {
-              playMessageReceivedSound();
+              void playReceivedSound().catch((error: unknown) => {
+                console.error("Could not play the received-message sound:", error);
+              });
             }
           }
 
@@ -728,6 +736,21 @@ export default function HomePage({
   const handleSelectChat = (chatId: string) => {
     setSelectedChatId(chatId);
     setActiveView("conversation");
+    if (deleteHintTimer.current !== null) {
+      window.clearTimeout(deleteHintTimer.current);
+      deleteHintTimer.current = null;
+    }
+
+    const isMemberChat = chats.some(
+      (chat) => chat.id === chatId && chat.kind === "member"
+    );
+    setShowDeleteHint(isMemberChat);
+    if (isMemberChat) {
+      deleteHintTimer.current = window.setTimeout(() => {
+        setShowDeleteHint(false);
+        deleteHintTimer.current = null;
+      }, 5000);
+    }
   };
 
   const handleSendMessage = async (
@@ -974,6 +997,7 @@ export default function HomePage({
             view={activeView}
             theme={theme}
             preferences={preferences}
+            showDeleteHint={showDeleteHint}
             onBack={handleBack}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}

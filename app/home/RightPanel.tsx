@@ -25,12 +25,11 @@ import {
   Lock,
   LogOut,
   Copy,
-  MoreHorizontal,
   Trash2,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
-import { playMessageSentSound } from "@/lib/chat-sounds";
+import { playSentSound } from "@/components/PlaySound";
 import type { Member } from "@/types";
 
 import type {
@@ -56,6 +55,8 @@ interface RightPanelProps {
   theme: ChatTheme;
 
   preferences: ChatPreferences;
+
+  showDeleteHint?: boolean;
 
   isLoadingMessages?: boolean;
 
@@ -238,6 +239,7 @@ export default function RightPanel({
   view,
   theme,
   preferences,
+  showDeleteHint = false,
   isLoadingMessages = false,
   messagesError,
   isConversationReady = false,
@@ -276,6 +278,7 @@ export default function RightPanel({
   const [groupLogo, setGroupLogo] = useState<File | null>(null);
   const [groupLogoPreview, setGroupLogoPreview] = useState<string | null>(null);
   const groupLogoInputRef = useRef<HTMLInputElement>(null);
+  const groupLogoPreviewRef = useRef<string | null>(null);
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
@@ -316,21 +319,24 @@ export default function RightPanel({
     setGroupName("");
     setGroupDescription("");
     setGroupLogo(null);
+    if (groupLogoPreviewRef.current) {
+      URL.revokeObjectURL(groupLogoPreviewRef.current);
+      groupLogoPreviewRef.current = null;
+    }
+    setGroupLogoPreview(null);
     if (groupLogoInputRef.current) groupLogoInputRef.current.value = "";
     setSelectedGroupMembers([]);
     setGroupError(null);
   }, [view]);
 
-  useEffect(() => {
-    if (!groupLogo) {
-      setGroupLogoPreview(null);
-      return;
-    }
-
-    const previewUrl = URL.createObjectURL(groupLogo);
-    setGroupLogoPreview(previewUrl);
-    return () => URL.revokeObjectURL(previewUrl);
-  }, [groupLogo]);
+  useEffect(
+    () => () => {
+      if (groupLogoPreviewRef.current) {
+        URL.revokeObjectURL(groupLogoPreviewRef.current);
+      }
+    },
+    []
+  );
 
   useEffect(() => {
     if (!contextMenuMessageId) return;
@@ -460,6 +466,8 @@ export default function RightPanel({
     element: HTMLElement,
     isMine: boolean
   ) => {
+    if (!isMine) return;
+
     if (longPressTimer.current !== null) {
       window.clearTimeout(longPressTimer.current);
     }
@@ -467,7 +475,7 @@ export default function RightPanel({
     longPressTimer.current = window.setTimeout(() => {
       openMessageActions(messageId, element, isMine);
       longPressTimer.current = null;
-    }, 700);
+    }, 1000);
   };
 
   const clearMessageLongPress = () => {
@@ -514,6 +522,16 @@ export default function RightPanel({
       "permanently"
     );
     if (deleted) setPendingPermanentDeleteId(null);
+  };
+
+  const clearGroupLogo = () => {
+    if (groupLogoPreviewRef.current) {
+      URL.revokeObjectURL(groupLogoPreviewRef.current);
+      groupLogoPreviewRef.current = null;
+    }
+    setGroupLogo(null);
+    setGroupLogoPreview(null);
+    if (groupLogoInputRef.current) groupLogoInputRef.current.value = "";
   };
 
   const submitGroup = async (event: FormEvent<HTMLFormElement>) => {
@@ -1051,6 +1069,12 @@ export default function RightPanel({
                   }
 
                   setGroupError(null);
+                  if (groupLogoPreviewRef.current) {
+                    URL.revokeObjectURL(groupLogoPreviewRef.current);
+                  }
+                  const previewUrl = URL.createObjectURL(file);
+                  groupLogoPreviewRef.current = previewUrl;
+                  setGroupLogoPreview(previewUrl);
                   setGroupLogo(file);
                 }}
                 className={`w-full rounded-xl border px-4 py-3 text-sm outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-[#7C3AED] file:px-3 file:py-2 file:font-semibold file:text-white transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
@@ -1074,7 +1098,7 @@ export default function RightPanel({
                   </span>
                   <button
                     type="button"
-                    onClick={() => setGroupLogo(null)}
+                    onClick={clearGroupLogo}
                     className={`ml-auto text-xs font-medium ${
                       isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
                     }`}
@@ -1370,6 +1394,20 @@ export default function RightPanel({
             : "bg-[#F8F7FC]"
         }`}
       >
+        {showDeleteHint && chat.kind === "member" && (
+          <div className="pointer-events-none absolute left-1/2 top-3 z-20 hidden -translate-x-1/2 md:block">
+            <div
+              role="status"
+              className={`rounded-full border px-4 py-2 text-center text-xs shadow-lg ${
+                isDark
+                  ? "border-[#302844] bg-[#201A35] text-[#F5F3FF]"
+                  : "border-[#E8E2F0] bg-white text-[#191329]"
+              }`}
+            >
+              Press and hold your message for 1 second to delete it.
+            </div>
+          </div>
+        )}
         {messageActionError && (
           <div
             role="alert"
@@ -1514,6 +1552,7 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
+                        if (!isMine) return;
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -1521,36 +1560,8 @@ export default function RightPanel({
                         );
                       }}
                     >
-                      {chat.kind !== "group" && (
-                        <button
-                          type="button"
-                          aria-label="Message options"
-                          title="Message options"
-                          onPointerDown={(event) => {
-                            event.stopPropagation();
-                            clearMessageLongPress();
-                          }}
-                          onClick={(event) => {
-                            event.stopPropagation();
-                            openMessageActions(
-                              message.id,
-                              event.currentTarget.parentElement ?? event.currentTarget,
-                              isMine
-                            );
-                          }}
-                          className={`absolute -top-3 z-10 flex size-7 items-center justify-center rounded-full border shadow-sm opacity-100 transition sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100 ${
-                            isMine ? "right-2" : "left-2"
-                          } ${
-                            isDark
-                              ? "border-[#302844] bg-[#201A35] text-[#F5F3FF]"
-                              : "border-[#E8E2F0] bg-white text-[#191329]"
-                          }`}
-                        >
-                          <MoreHorizontal size={16} />
-                        </button>
-                      )}
-
                       {chat.kind !== "group" &&
+                        isMine &&
                         contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
@@ -1581,38 +1592,21 @@ export default function RightPanel({
                           <button
                             type="button"
                             disabled={deletingMessageId === message.id}
-                            onClick={() =>
-                              void deleteMessage(message.id, "for-me")
-                            }
-                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
-                              isDark
-                                ? "hover:bg-white/[0.07]"
-                                : "hover:bg-[#F1EDFA]"
-                            }`}
+                            onClick={() => {
+                              setPendingPermanentDeleteId(message.id);
+                              if (messageMenuTimer.current !== null) {
+                                window.clearTimeout(messageMenuTimer.current);
+                                messageMenuTimer.current = null;
+                              }
+                              setContextMenuMessageId(null);
+                              setMessageMenuAnchor(null);
+                              setMessageMenuPosition(null);
+                            }}
+                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
                           >
                             <Trash2 size={15} />
-                            Delete for me
+                            Delete permanently
                           </button>
-                          {isMine && (
-                            <button
-                              type="button"
-                              disabled={deletingMessageId === message.id}
-                              onClick={() => {
-                                setPendingPermanentDeleteId(message.id);
-                                if (messageMenuTimer.current !== null) {
-                                  window.clearTimeout(messageMenuTimer.current);
-                                  messageMenuTimer.current = null;
-                                }
-                                setContextMenuMessageId(null);
-                                setMessageMenuAnchor(null);
-                                setMessageMenuPosition(null);
-                              }}
-                              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
-                            >
-                              <Trash2 size={15} />
-                              Delete permanently
-                            </button>
-                          )}
                         </div>
                       )}
 
@@ -1709,7 +1703,9 @@ export default function RightPanel({
                 try {
                   await onSendMessage(chat.id, payload);
                   if (preferences.soundNotifications) {
-                    playMessageSentSound();
+                    void playSentSound().catch((error: unknown) => {
+                      console.error("Could not play the sent-message sound:", error);
+                    });
                   }
                 } finally {
                   setIsSending(false);
