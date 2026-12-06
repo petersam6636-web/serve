@@ -32,14 +32,29 @@ type Table<Row, Insert, Update> = {
 export interface Member {
   id: string;
   user_id: string;
-  email: string;
-  phone_number: string | null;
-  full_name: string;
-  created_at: string;
-  updated_at: string;
+  email: string | null;
+  full_name: string | null;
+  phone_number?: string | null;
+  created_at?: string;
+  updated_at?: string;
+  [key: string]: unknown;
 }
 
-export type GetMembersResponse = Member[];
+export interface ConversationGroup {
+  id: string;
+  name: string;
+  description?: string | null;
+  group_logo?: string | null;
+  created_by: string;
+  created_at?: string;
+}
+
+export interface GetMembersResult {
+  members: Member[];
+  groups: ConversationGroup[];
+}
+
+export type GetMembersResponse = GetMembersResult;
 
 export interface ConversationGroupRecord {
   id: string;
@@ -58,7 +73,13 @@ export interface CreateGroupParams {
   group_logo?: string | null;
 }
 
-type ProfileRow = Member;
+interface ProfileRow extends Member {
+  email: string;
+  full_name: string;
+  phone_number: string | null;
+  created_at: string;
+  updated_at: string;
+}
 
 export type MemberProfile = Pick<
   ProfileRow,
@@ -346,7 +367,7 @@ export type TablesUpdate<
 export type Profile = Tables<"profiles">;
 export type Conversation = Tables<"conversations">;
 export type ConversationMember = Tables<"conversation_members">;
-export type ConversationGroup = Tables<"conversation_groups">;
+export type ConversationGroupRow = Tables<"conversation_groups">;
 export type UserGroup = Tables<"user_groups">;
 export type UserLink = Tables<"links">;
 export type UserPresence = Tables<"user_presence">;

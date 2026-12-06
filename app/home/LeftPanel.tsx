@@ -33,8 +33,6 @@ interface LeftPanelProps {
 
   unreadError?: string | null;
 
-  groupsError?: string | null;
-
   activityError?: string | null;
 
   onSelectChat: (chatId: string) => void;
@@ -131,7 +129,6 @@ export default function LeftPanel({
   isLoading = false,
   error,
   unreadError,
-  groupsError,
   activityError,
   onSelectChat,
   onOpenSettings,
@@ -184,10 +181,11 @@ export default function LeftPanel({
           .toLowerCase()
           .includes(normalizedSearch);
 
+      const isGroup = chat.kind === "group" || chat.kind === "group-preview";
       const matchesFilter =
         filter === "all" ||
-        (filter === "members" && chat.kind !== "group") ||
-        (filter === "groups" && chat.kind === "group");
+        (filter === "members" && !isGroup) ||
+        (filter === "groups" && isGroup);
 
       return matchesSearch && matchesFilter;
     });
@@ -516,14 +514,6 @@ export default function LeftPanel({
                 Could not load unread messages: {unreadError}
               </p>
             )}
-            {groupsError && (
-              <p
-                role="alert"
-                className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-              >
-                Could not load groups: {groupsError}
-              </p>
-            )}
             {activityError && (
               <p
                 role="alert"
@@ -543,6 +533,12 @@ export default function LeftPanel({
                   <button
                     type="button"
                     key={chat.id}
+                    disabled={chat.kind === "group-preview"}
+                    title={
+                      chat.kind === "group-preview"
+                        ? "Group messaging is not available yet"
+                        : undefined
+                    }
                     onClick={() => onSelectChat(chat.id)}
                     className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
                       active
@@ -552,6 +548,10 @@ export default function LeftPanel({
                         : isDark
                           ? "hover:bg-[#151225]"
                           : "hover:bg-slate-50"
+                    } ${
+                      chat.kind === "group-preview"
+                        ? "cursor-default"
+                        : ""
                     }`}
                   >
                     <Avatar
@@ -567,11 +567,17 @@ export default function LeftPanel({
                             {chat.title}
                           </span>
 
-                          {chat.kind === "group" && (
+                          {(chat.kind === "group" ||
+                            chat.kind === "group-preview") && (
                             <Users
                               size={13}
                               className="shrink-0 text-emerald-500"
                             />
+                          )}
+                          {chat.kind === "group-preview" && (
+                            <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700 dark:bg-[#302844] dark:text-violet-200">
+                              Soon
+                            </span>
                           )}
 
                           {chat.kind === "support" && (
@@ -606,7 +612,8 @@ export default function LeftPanel({
                           }`}
                         >
                           {chat.preview ||
-                            (chat.kind === "group"
+                            (chat.kind === "group" ||
+                            chat.kind === "group-preview"
                               ? "Group conversation"
                               : chat.kind === "support"
                                 ? "Support conversation"

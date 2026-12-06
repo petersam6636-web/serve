@@ -4,7 +4,7 @@ import type {
   Json,
   MessageAttachment,
   Message,
-  ConversationGroup as ConversationGroupRecord,
+  ConversationGroupRow as ConversationGroupRecord,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
 import { TABLES } from "@/tableNames";

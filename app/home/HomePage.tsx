@@ -23,13 +23,11 @@ import {
   getGroupConversation,
   getMessageAttachments,
   getRecentConversationSummaries,
-  getUserGroups,
   getUnreadConversationSummaries,
   hydrateRealtimeMessage,
   markConversationMessagesRead,
   sendConversationMessage,
   deleteConversationMessage,
-  type GroupConversation,
 } from "@/lib/conversation-service";
 import { createGroup } from "@/lib/actions/createGroup";
 import type { Message } from "@/types";
@@ -113,19 +111,6 @@ function toChatMessage(
   };
 }
 
-function toGroupChat(group: GroupConversation): ChatListItem {
-  return {
-    id: group.conversation_id,
-    title: group.name,
-    subtitle: group.description,
-    avatarUrl: group.group_logo,
-    kind: "group",
-    preview: group.description || "Group conversation",
-    lastMessageAt: group.created_at,
-    membersCount: group.members_count,
-  };
-}
-
 function toVisibleChatMessages(
   messages: Message[],
   currentUserId: string
@@ -139,6 +124,7 @@ export default function HomePage({
   authenticatedUserId,
   currentUser,
   members,
+  groups,
   membersError,
   initialTheme,
 }: HomePageProps) {
@@ -149,8 +135,6 @@ export default function HomePage({
     Awaited<ReturnType<typeof getUnreadConversationSummaries>>
   >({});
   const [unreadError, setUnreadError] = useState<string | null>(null);
-  const [groups, setGroups] = useState<ChatListItem[]>([]);
-  const [groupsError, setGroupsError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
   const [chatActivity, setChatActivity] = useState<
     Record<string, ChatActivity>
@@ -187,7 +171,7 @@ export default function HomePage({
 
         return {
           id: member.user_id,
-          title: member.full_name.trim() || member.email,
+          title: member.full_name?.trim() || member.email || "Member",
           subtitle: member.email,
           kind: "member" as const,
           preview:
@@ -204,11 +188,14 @@ export default function HomePage({
       });
 
       const groupChats = groups.map((group) => {
-        const activity = chatActivity[group.id];
         return {
-          ...group,
-          preview: activity?.preview ?? group.preview,
-          lastMessageAt: activity?.lastMessageAt ?? group.lastMessageAt,
+          id: group.id,
+          title: group.name,
+          subtitle: group.description ?? null,
+          avatarUrl: group.group_logo ?? null,
+          kind: "group-preview" as const,
+          preview: group.description || "Group chat coming soon",
+          lastMessageAt: group.created_at ?? null,
         };
       });
 
@@ -432,30 +419,6 @@ export default function HomePage({
         console.error("Failed to load recent conversation activity:", error);
         if (active) {
           setActivityError(
-            error instanceof Error ? error.message : String(error)
-          );
-        }
-      });
-
-    return () => {
-      active = false;
-    };
-  }, [authenticatedUserId]);
-
-  useEffect(() => {
-    let active = true;
-
-    void getUserGroups()
-      .then((loadedGroups) => {
-        if (active) {
-          setGroups(loadedGroups.map(toGroupChat));
-          setGroupsError(null);
-        }
-      })
-      .catch((error: unknown) => {
-        console.error("Failed to load groups:", error);
-        if (active) {
-          setGroupsError(
             error instanceof Error ? error.message : String(error)
           );
         }
@@ -840,6 +803,7 @@ export default function HomePage({
     );
     setSelectedChatId(null);
     setActiveView("conversation");
+    router.refresh();
   };
 
   const handleDeleteMessage = async (
@@ -1017,7 +981,6 @@ export default function HomePage({
             unreadError={
               unreadError === LIVE_CHAT_LIST_ERROR ? null : unreadError
             }
-            groupsError={groupsError}
             activityError={
               activityError === LIVE_CHAT_LIST_ERROR ? null : activityError
             }

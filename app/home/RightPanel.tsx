@@ -1239,14 +1239,16 @@ export default function RightPanel({
                           className="size-4 accent-[#7C3AED]"
                         />
                         <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-[#F1EDFA] text-xs font-bold text-[#6D28D9] dark:bg-[#201A35] dark:text-[#C4B5FD]">
-                          {getInitials(member.full_name || member.email)}
+                          {getInitials(
+                            member.full_name || member.email || "Member"
+                          )}
                         </span>
                         <span className="min-w-0 flex-1">
                           <span className="block truncate text-sm font-medium">
-                            {member.full_name || member.email}
+                            {member.full_name || member.email || "Member"}
                           </span>
                           <span className={`block truncate text-xs ${subtleText}`}>
-                            {member.email}
+                            {member.email || ""}
                           </span>
                         </span>
                       </label>

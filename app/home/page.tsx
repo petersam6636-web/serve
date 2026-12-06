@@ -2,43 +2,9 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import type { Member } from "@/types";
+import { getMembers } from "@/lib/getMembers";
 import ChatHomePage from "./HomePage";
 import type { ChatTheme, ChatUser } from "./chat.types";
-
-function isMember(value: unknown): value is Member {
-  if (typeof value !== "object" || value === null) return false;
-
-  return (
-    "id" in value &&
-    typeof value.id === "string" &&
-    "user_id" in value &&
-    typeof value.user_id === "string" &&
-    "email" in value &&
-    typeof value.email === "string" &&
-    "phone_number" in value &&
-    (typeof value.phone_number === "string" || value.phone_number === null) &&
-    "full_name" in value &&
-    typeof value.full_name === "string" &&
-    "created_at" in value &&
-    typeof value.created_at === "string" &&
-    "updated_at" in value &&
-    typeof value.updated_at === "string"
-  );
-}
-
-function parseMembers(data: unknown): Member[] {
-  if (!Array.isArray(data)) {
-    throw new Error("The getMembers RPC returned an invalid response.");
-  }
-
-  const members = data.filter(isMember);
-  if (members.length !== data.length) {
-    throw new Error("The getMembers RPC returned invalid member data.");
-  }
-
-  return members;
-}
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -82,26 +48,16 @@ async function AuthenticatedHome() {
 
   if (error || !user) redirect("/");
 
-  let members: Member[] = [];
+  let members: Awaited<ReturnType<typeof getMembers>>["members"] = [];
+  let groups: Awaited<ReturnType<typeof getMembers>>["groups"] = [];
   let membersError: string | null = null;
 
-  const getMembers = async (userId: string): Promise<Member[]> => {
-    const { data, error: rpcError } = await supabase.rpc("getMembers", {
-      p_user_id: userId,
-    });
-
-    if (rpcError) {
-      console.error("Error fetching members:", rpcError);
-      throw rpcError;
-    }
-
-    return parseMembers(data ?? []);
-  };
-
   try {
-    members = await getMembers(user.id);
+    const result = await getMembers(user.id);
+    members = result.members;
+    groups = result.groups;
   } catch (memberError) {
-    console.error("Failed to load linked members:", memberError);
+    console.error("Failed to load members and groups:", memberError);
     membersError = getErrorMessage(memberError);
   }
 
@@ -123,6 +79,7 @@ async function AuthenticatedHome() {
       authenticatedUserId={user.id}
       currentUser={currentUser}
       members={members}
+      groups={groups}
       membersError={membersError}
       initialTheme={initialTheme}
     />
