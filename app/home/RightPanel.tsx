@@ -1037,7 +1037,7 @@ export default function RightPanel({
               disabled={!isConversationReady}
               isSending={isSending}
               placeholder={
-                conversationId
+                isConversationReady
                   ? "Write a message..."
                   : "Opening conversation..."
               }

@@ -163,6 +163,7 @@ export async function sendConversationMessage(
   }
 
   const uploadedPaths: string[] = [];
+  let messageWasInserted = false;
 
   try {
     const storedAttachments: ChatAttachment[] = [];
@@ -209,10 +210,11 @@ export async function sendConversationMessage(
       throw new Error("Your message could not be sent. Please try again.");
     }
 
+    messageWasInserted = true;
     const message = parseMessage(data);
     return { ...message, attachments };
   } catch (error) {
-    if (uploadedPaths.length > 0) {
+    if (!messageWasInserted && uploadedPaths.length > 0) {
       const { error: cleanupError } = await supabase.storage
         .from(ATTACHMENTS_BUCKET)
         .remove(uploadedPaths);
