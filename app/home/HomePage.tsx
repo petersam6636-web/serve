@@ -157,7 +157,7 @@ export default function HomePage({
 
   const chats: ChatListItem[] = useMemo(
     () => {
-      const memberChats = members.map((member) => {
+      const memberChats: ChatListItem[] = members.map((member) => {
         const unread = unreadSummaries[member.user_id];
         const activity = latestActivity(
           chatActivity[member.user_id],
@@ -187,7 +187,7 @@ export default function HomePage({
         };
       });
 
-      const groupChats = groups.map((group) => {
+      const groupChats: ChatListItem[] = groups.map((group) => {
         return {
           id: group.id,
           title: group.name,
