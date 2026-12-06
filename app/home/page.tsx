@@ -29,12 +29,12 @@ function isMember(value: unknown): value is Member {
 
 function parseMembers(data: unknown): Member[] {
   if (!Array.isArray(data)) {
-    throw new Error("The getMembers RPC returned an invalid response.");
+    throw new Error("The profiles query returned an invalid response.");
   }
 
   const members = data.filter(isMember);
   if (members.length !== data.length) {
-    throw new Error("The getMembers RPC returned invalid member data.");
+    throw new Error("The profiles query returned invalid member data.");
   }
 
   return members;
@@ -96,20 +96,6 @@ async function AuthenticatedHome() {
   let membersError: string | null = null;
 
   const getMembers = async (userId: string): Promise<Member[]> => {
-    try {
-      const { data, error: queryError } = await supabase.rpc("getMembers", {
-        p_user_id: userId,
-      });
-
-      if (queryError) throw queryError;
-      return parseMembers(data ?? []);
-    } catch (rpcError) {
-      console.error(
-        "Failed to load members with getMembers; trying links and profiles:",
-        rpcError
-      );
-    }
-
     const { data: linkData, error: linksError } = await supabase
       .from("links")
       .select("link_user_id")
@@ -125,7 +111,9 @@ async function AuthenticatedHome() {
 
     const { data: profileData, error: profilesError } = await supabase
       .from("profiles")
-      .select("id, user_id, email, phone_number, full_name, created_at, updated_at")
+      .select(
+        "id, user_id, email, phone_number, full_name, created_at, updated_at"
+      )
       .in("user_id", linkedUserIds);
 
     if (profilesError) {
@@ -138,7 +126,8 @@ async function AuthenticatedHome() {
 
   try {
     members = await getMembers(user.id);
-  } catch {
+  } catch (memberError) {
+    console.error("Failed to load linked members:", memberError);
     membersError = "We couldn’t load your linked members. Please try again.";
   }
 
