@@ -113,17 +113,14 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
           return;
         }
 
-        if (
-          isAcceptLinkResponse(result) &&
-          result.status === "unauthorized"
-        ) {
-          const nextPath = `/link?id=${encodeURIComponent(ownerId)}`;
-          router.replace(`/?next=${encodeURIComponent(nextPath)}`);
+        if (!isAcceptLinkResponse(result)) {
+          setStatus("error");
           return;
         }
 
-        if (!isAcceptLinkResponse(result)) {
-          setStatus("error");
+        if (result.status === "unauthorized") {
+          const nextPath = `/link?id=${encodeURIComponent(ownerId)}`;
+          router.replace(`/?next=${encodeURIComponent(nextPath)}`);
           return;
         }
 

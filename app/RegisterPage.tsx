@@ -216,19 +216,6 @@ export default function RegisterPage() {
         </div>
 
         <form className="auth-form" onSubmit={handleSubmit}>
-          {mode === "sign-up" && (
-            <label className="auth-field">
-              <span>Name</span>
-              <input
-                autoComplete="name"
-                maxLength={100}
-                onChange={(event) => setFullName(event.target.value)}
-                placeholder="Your name"
-                required
-                value={fullName}
-              />
-            </label>
-          )}
 
           <label className="auth-field">
             <span>Email address</span>

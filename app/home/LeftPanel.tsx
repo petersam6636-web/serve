@@ -531,22 +531,7 @@ export default function LeftPanel({
             : "border-slate-100"
         }`}
       >
-        <div className="flex items-center justify-between">
-          <span
-            className={`text-[11px] ${
-              isDark
-                ? "text-emerald-100/40"
-                : "text-slate-400"
-            }`}
-          >
-            ServeNext Communication
-          </span>
 
-          <span className="flex items-center gap-1 text-[11px] font-medium text-emerald-600">
-            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
-            Connected
-          </span>
-        </div>
       </div>
     </aside>
   );
