@@ -263,7 +263,12 @@ export async function getRecentConversationSummaries(
 
   const conversationIds = [
     ...new Set(
-      (userMemberships ?? []).map((membership) => membership.conversation_id)
+      (userMemberships ?? []).flatMap((membership) => {
+        const conversationId = isRecord(membership)
+          ? membership.conversation_id
+          : null;
+        return typeof conversationId === "string" ? [conversationId] : [];
+      })
     ),
   ];
   if (conversationIds.length === 0) return {};
@@ -289,17 +294,31 @@ export async function getRecentConversationSummaries(
   }
 
   const groupConversationIds = new Set(
-    (groups ?? []).map((group) => group.conversation_id)
+    (groups ?? []).flatMap((group) => {
+      const conversationId = isRecord(group) ? group.conversation_id : null;
+      return typeof conversationId === "string" ? [conversationId] : [];
+    })
   );
   const participantsByConversation = new Map<string, Set<string>>();
 
   for (const participant of participants ?? []) {
+    const conversationId = isRecord(participant)
+      ? participant.conversation_id
+      : null;
+    const userId = isRecord(participant) ? participant.user_id : null;
+    if (
+      typeof conversationId !== "string" ||
+      typeof userId !== "string"
+    ) {
+      continue;
+    }
+
     const conversationParticipants =
-      participantsByConversation.get(participant.conversation_id) ??
+      participantsByConversation.get(conversationId) ??
       new Set<string>();
-    conversationParticipants.add(participant.user_id);
+    conversationParticipants.add(userId);
     participantsByConversation.set(
-      participant.conversation_id,
+      conversationId,
       conversationParticipants
     );
   }
@@ -337,19 +356,24 @@ export async function getRecentConversationSummaries(
   const seenConversationIds = new Set<string>();
 
   for (const message of recentMessages ?? []) {
+    if (!isRecord(message)) continue;
+
     const messageConversationId = message.conversation_id;
+    const senderId = message.sender_id;
+    const createdAt = message.created_at;
     if (
-      !messageConversationId ||
-      !message.sender_id ||
+      typeof messageConversationId !== "string" ||
+      typeof senderId !== "string" ||
+      typeof createdAt !== "string" ||
       seenConversationIds.has(messageConversationId)
     ) {
       continue;
     }
 
     const isHidden =
-      message.sender_id === userId
-        ? message.user_delete
-        : message.link_delete;
+      senderId === userId
+        ? message.user_delete === true
+        : message.link_delete === true;
     if (isHidden) continue;
 
     const chatId = chatIdByConversation.get(messageConversationId);
@@ -359,10 +383,12 @@ export async function getRecentConversationSummaries(
     const attachments = Array.isArray(message.attachments)
       ? message.attachments
       : [];
+    const content =
+      typeof message.content === "string" ? message.content.trim() : "";
     summaries[chatId] = {
-      lastMessageAt: message.created_at,
+      lastMessageAt: createdAt,
       preview:
-        message.content?.trim() ||
+        content ||
         (attachments.length > 0 ? "Photo or attachment" : "New message"),
     };
   }
