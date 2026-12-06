@@ -454,10 +454,10 @@ export default function RightPanel({
         {/* SETTINGS HEADER */}
 
         <header
-          className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${
+          className={`flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8 ${
             isDark
-              ? "border-[#302844] bg-[#151225]"
-              : "border-slate-200 bg-white"
+              ? "bg-[#151225]"
+              : "bg-white"
           }`}
         >
           <button
@@ -838,10 +838,10 @@ export default function RightPanel({
         className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
       >
         <header
-          className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-5 md:px-8 ${
+          className={`flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8 ${
             isDark
-              ? "border-[#302844] bg-[#151225]"
-              : "border-slate-200 bg-white"
+              ? "bg-[#151225]"
+              : "bg-white"
           }`}
         >
           <button
@@ -1143,10 +1143,10 @@ export default function RightPanel({
       {/* CHAT HEADER */}
 
       <header
-        className={`flex h-[76px] shrink-0 items-center gap-3 border-b px-4 md:px-6 ${
+        className={`flex h-[76px] shrink-0 items-center gap-3 px-4 md:px-6 ${
           isDark
-            ? "border-[#302844] bg-[#151225]"
-            : "border-slate-200 bg-white"
+            ? "bg-[#151225]"
+            : "bg-white"
         }`}
       >
         <button
@@ -1512,10 +1512,10 @@ export default function RightPanel({
         </>
       ) : (
         <div
-          className={`shrink-0 border-t px-5 py-4 text-center text-xs ${
+          className={`shrink-0 px-5 py-4 text-center text-xs ${
             isDark
-              ? "border-[#302844] bg-[#151225] text-emerald-100/50"
-              : "border-slate-200 bg-white text-slate-500"
+              ? "bg-[#151225] text-emerald-100/50"
+              : "bg-white text-slate-500"
           }`}
         >
           {chat.kind === "group"

@@ -147,6 +147,7 @@ export default function HomePage({
   const [chatActivity, setChatActivity] = useState<
     Record<string, ChatActivity>
   >({});
+  const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
 
   const chats: ChatListItem[] = useMemo(
     () => {
@@ -172,7 +173,10 @@ export default function HomePage({
             member.email ??
             member.phone_number ??
             "Linked member",
-          unreadCount: unread?.unreadCount ?? 0,
+          unreadCount:
+            selectedChatId === member.user_id
+              ? 0
+              : unread?.unreadCount ?? 0,
           lastMessageAt: activity?.lastMessageAt ?? null,
         };
       });
@@ -187,6 +191,12 @@ export default function HomePage({
       });
 
       return [...memberChats, ...groupChats].sort((left, right) => {
+        const leftHasUnread = (left.unreadCount ?? 0) > 0;
+        const rightHasUnread = (right.unreadCount ?? 0) > 0;
+        if (leftHasUnread !== rightHasUnread) {
+          return rightHasUnread ? 1 : -1;
+        }
+
         const activityDifference =
           new Date(right.lastMessageAt ?? 0).getTime() -
           new Date(left.lastMessageAt ?? 0).getTime();
@@ -194,7 +204,7 @@ export default function HomePage({
         return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
       });
     },
-    [members, groups, unreadSummaries, chatActivity]
+    [members, groups, unreadSummaries, chatActivity, selectedChatId]
   );
   const isLoadingChats = false;
   const chatsError = membersError;
@@ -202,10 +212,6 @@ export default function HomePage({
   // ==========================================
   // SHARED STATE
   // ==========================================
-
-  const [selectedChatId, setSelectedChatId] = useState<
-    string | null
-  >(null);
 
   const [activeView, setActiveView] =
     useState<ChatView>("conversation");
@@ -527,10 +533,28 @@ export default function HomePage({
                     new Date(right.created_at).getTime()
                 );
               });
-              void getUnreadConversationSummaries(authenticatedUserId)
-                .then(setUnreadSummaries)
+
+              const markAsRead =
+                message.sender_id === authenticatedUserId
+                  ? Promise.resolve()
+                  : markConversationMessagesRead(
+                      conversationId,
+                      authenticatedUserId
+                    );
+
+              void markAsRead
+                .then(() =>
+                  getUnreadConversationSummaries(authenticatedUserId)
+                )
+                .then((summaries) => {
+                  if (active) {
+                    setUnreadSummaries(summaries);
+                    setUnreadError(null);
+                  }
+                })
                 .catch((error: unknown) => {
-                  console.error("Failed to refresh unread message counts:", error);
+                  if (!active) return;
+                  console.error("Failed to mark the open conversation read:", error);
                   setUnreadError(
                     error instanceof Error ? error.message : String(error)
                   );
@@ -764,10 +788,10 @@ export default function HomePage({
       }`}
     >
       <div
-        className={`mx-auto flex h-full w-full max-w-[1600px] overflow-hidden md:my-0 md:h-full md:border md:shadow-2xl ${
+        className={`mx-auto flex h-full w-full max-w-[1600px] overflow-hidden md:my-0 md:h-full md:shadow-2xl ${
           theme === "dark"
-            ? "border-[#302844] bg-[#090714] md:shadow-black/30"
-            : "border-slate-200 bg-white md:shadow-slate-200/50"
+            ? "bg-[#090714] md:shadow-black/30"
+            : "bg-white md:shadow-slate-200/50"
         } md:rounded-2xl`}
       >
         {/* ===================================

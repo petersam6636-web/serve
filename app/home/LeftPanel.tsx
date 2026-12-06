@@ -209,10 +209,10 @@ export default function LeftPanel({
 
   return (
     <aside
-      className={`flex h-full w-full flex-col overflow-hidden border-r ${
+      className={`flex h-full w-full flex-col overflow-hidden ${
         isDark
-          ? "border-[#302844] bg-[#090714] text-white"
-          : "border-slate-200 bg-white text-slate-900"
+          ? "bg-[#090714] text-white"
+          : "bg-white text-slate-900"
       }`}
     >
       {/* HEADER */}
@@ -637,15 +637,6 @@ export default function LeftPanel({
 
       {/* FOOTER */}
 
-      <div
-        className={`border-t px-5 py-3 ${
-          isDark
-            ? "border-[#302844]"
-            : "border-slate-100"
-        }`}
-      >
-
-      </div>
     </aside>
   );
 }
