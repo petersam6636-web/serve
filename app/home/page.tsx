@@ -29,38 +29,28 @@ function isMember(value: unknown): value is Member {
 
 function parseMembers(data: unknown): Member[] {
   if (!Array.isArray(data)) {
-    throw new Error("The profiles query returned an invalid response.");
+    throw new Error("The getMembers RPC returned an invalid response.");
   }
 
   const members = data.filter(isMember);
   if (members.length !== data.length) {
-    throw new Error("The profiles query returned invalid member data.");
+    throw new Error("The getMembers RPC returned invalid member data.");
   }
 
   return members;
 }
 
-function parseLinkedUserIds(data: unknown): string[] {
-  if (!Array.isArray(data)) {
-    throw new Error("The links query returned an invalid response.");
+function getErrorMessage(error: unknown): string {
+  if (
+    typeof error === "object" &&
+    error !== null &&
+    "message" in error &&
+    typeof error.message === "string"
+  ) {
+    return error.message;
   }
 
-  const userIds: string[] = [];
-
-  for (const link of data) {
-    if (
-      typeof link !== "object" ||
-      link === null ||
-      !("link_user_id" in link) ||
-      typeof link.link_user_id !== "string"
-    ) {
-      throw new Error("The links query returned invalid link data.");
-    }
-
-    userIds.push(link.link_user_id);
-  }
-
-  return [...new Set(userIds)];
+  return String(error);
 }
 
 export default function HomePage() {
@@ -96,39 +86,23 @@ async function AuthenticatedHome() {
   let membersError: string | null = null;
 
   const getMembers = async (userId: string): Promise<Member[]> => {
-    const { data: linkData, error: linksError } = await supabase
-      .from("links")
-      .select("link_user_id")
-      .eq("user_id", userId);
+    const { data, error: rpcError } = await supabase.rpc("getMembers", {
+      p_user_id: userId,
+    });
 
-    if (linksError) {
-      console.error("Failed to load linked user IDs:", linksError);
-      throw linksError;
+    if (rpcError) {
+      console.error("Error fetching members:", rpcError);
+      throw rpcError;
     }
 
-    const linkedUserIds = parseLinkedUserIds(linkData ?? []);
-    if (linkedUserIds.length === 0) return [];
-
-    const { data: profileData, error: profilesError } = await supabase
-      .from("profiles")
-      .select(
-        "id, user_id, email, phone_number, full_name, created_at, updated_at"
-      )
-      .in("user_id", linkedUserIds);
-
-    if (profilesError) {
-      console.error("Failed to load linked profiles:", profilesError);
-      throw profilesError;
-    }
-
-    return parseMembers(profileData ?? []);
+    return parseMembers(data ?? []);
   };
 
   try {
     members = await getMembers(user.id);
   } catch (memberError) {
     console.error("Failed to load linked members:", memberError);
-    membersError = "We couldn’t load your linked members. Please try again.";
+    membersError = getErrorMessage(memberError);
   }
 
   const metadataName = user.user_metadata?.full_name;

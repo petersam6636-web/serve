@@ -50,7 +50,7 @@ export default function HomePage({
         title: member.full_name.trim() || member.email,
         subtitle: member.email,
         kind: "member" as const,
-        preview: "Start a conversation",
+        preview: member.email || member.phone_number || "Linked member",
       })),
     [members]
   );
