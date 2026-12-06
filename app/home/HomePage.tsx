@@ -202,7 +202,7 @@ export default function HomePage({
         return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
       });
     },
-    [members, groups, unreadSummaries, chatActivity, selectedChatId]
+    [members, groups, unreadSummaries, chatActivity]
   );
   const isLoadingChats = false;
   const chatsError = membersError;

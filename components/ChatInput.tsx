@@ -135,7 +135,6 @@ export default function ChatInput({
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
-  const dragEnterCount = useRef(0);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -287,7 +286,6 @@ export default function ChatInput({
     event.preventDefault();
     event.stopPropagation();
     if (busy) return;
-    dragEnterCount.current += 1;
     setIsDraggingFiles(true);
   };
 
@@ -302,15 +300,19 @@ export default function ChatInput({
     if (!containsFiles(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    dragEnterCount.current = Math.max(0, dragEnterCount.current - 1);
-    if (dragEnterCount.current === 0) setIsDraggingFiles(false);
+    if (
+      event.relatedTarget instanceof Node &&
+      event.currentTarget.contains(event.relatedTarget)
+    ) {
+      return;
+    }
+    setIsDraggingFiles(false);
   };
 
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     if (!containsFiles(event)) return;
     event.preventDefault();
     event.stopPropagation();
-    dragEnterCount.current = 0;
     setIsDraggingFiles(false);
     addFiles(Array.from(event.dataTransfer.files));
   };

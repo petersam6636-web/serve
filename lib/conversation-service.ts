@@ -518,6 +518,7 @@ export async function createGroupConversation(
       : undefined;
 
     if (
+      !extension ||
       !expectedContentType ||
       groupLogo.type !== expectedContentType ||
       groupLogo.size > MAX_GROUP_LOGO_SIZE
