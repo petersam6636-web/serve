@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Eye, EyeOff, LockKeyhole, MessageCircle } from "lucide-react";
@@ -28,6 +28,7 @@ function getSafeReturnPath(search: string): string {
 
 export default function RegisterPage() {
   const router = useRouter();
+  const redirectStartedRef = useRef(false);
   const [mode, setMode] = useState<AuthMode>("sign-in");
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
@@ -39,13 +40,22 @@ export default function RegisterPage() {
   const [isError, setIsError] = useState(false);
   const [returnTo, setReturnTo] = useState("/home");
 
+  const redirectTo = useCallback(
+    (destination: string) => {
+      if (redirectStartedRef.current) return;
+      redirectStartedRef.current = true;
+      router.replace(destination);
+    },
+    [router]
+  );
+
   useEffect(() => {
     const destination = getSafeReturnPath(window.location.search);
     setReturnTo(destination);
 
     let active = true;
     const { data } = supabase.auth.onAuthStateChange((event) => {
-      if (event === "SIGNED_IN") router.replace(destination);
+      if (event === "SIGNED_IN") redirectTo(destination);
     });
 
     void supabase.auth.getSession().then(({ data: sessionData, error }) => {
@@ -54,7 +64,7 @@ export default function RegisterPage() {
         setIsError(true);
         setMessage("We couldn’t verify your session. Please try again.");
       } else if (sessionData.session) {
-        router.replace(destination);
+        redirectTo(destination);
       }
     });
 
@@ -62,7 +72,7 @@ export default function RegisterPage() {
       active = false;
       data.subscription.unsubscribe();
     };
-  }, [router]);
+  }, [redirectTo]);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -77,7 +87,7 @@ export default function RegisterPage() {
           password,
         });
         if (error) throw error;
-        router.replace(returnTo);
+        redirectTo(returnTo);
         return;
       }
 
@@ -92,7 +102,7 @@ export default function RegisterPage() {
       if (error) throw error;
 
       if (data.session) {
-        router.replace(returnTo);
+        redirectTo(returnTo);
         return;
       }
 
