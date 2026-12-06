@@ -30,6 +30,7 @@ function parseMessage(value: unknown): Message {
   const attachments = value.attachments;
   const isRead = value.is_read;
   const createdAt = value.created_at;
+  const updatedAt = value.updated_at;
 
   if (
     typeof id !== "string" ||
@@ -51,9 +52,7 @@ function parseMessage(value: unknown): Message {
     attachments,
     is_read: isRead,
     created_at: createdAt,
-    ...(typeof value.updated_at === "string"
-      ? { updated_at: value.updated_at }
-      : {}),
+    ...(typeof updatedAt === "string" ? { updated_at: updatedAt } : {}),
   };
 }
 
