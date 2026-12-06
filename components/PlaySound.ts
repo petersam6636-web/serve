@@ -58,11 +58,11 @@ async function playTone(
 }
 
 export async function playSentSound(): Promise<void> {
-  await playTone(880, 0.09, 0.21);
+  await playTone(880, 0.09, 0.63);
 }
 
 export async function playReceivedSound(): Promise<void> {
-  await playTone(660, 0.12, 0.27);
+  await playTone(660, 0.12, 0.81);
   await new Promise((resolve) => setTimeout(resolve, 100));
-  await playTone(880, 0.14, 0.27);
+  await playTone(880, 0.14, 0.75);
 }
