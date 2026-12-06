@@ -241,6 +241,10 @@ export default function RightPanel({
     );
   }, [currentUser.id]);
 
+  useEffect(() => {
+    setSendError(null);
+  }, [chat?.id]);
+
   const updatePreference = (key: PreferenceKey) => {
     onPreferencesChange({
       ...preferences,

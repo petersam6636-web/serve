@@ -346,6 +346,13 @@ export interface Message {
   updated_at?: string;
 }
 
+export interface MessageAttachment {
+  path: string;
+  name: string;
+  content_type: string;
+  size: number;
+}
+
 export interface GetConversationResponse {
   conversation_id: string;
   messages: Message[];

@@ -1,4 +1,4 @@
-import type { Member } from "@/types";
+import type { Member, MessageAttachment } from "@/types";
 
 export type ChatTheme = "light" | "dark";
 export type ChatView = "conversation" | "settings";
@@ -34,11 +34,7 @@ export interface ChatMessageItem {
   sender_name?: string | null;
 }
 
-export interface ChatAttachment {
-  path: string;
-  name: string;
-  content_type: string;
-  size: number;
+export interface ChatAttachment extends MessageAttachment {
   url?: string;
 }
 

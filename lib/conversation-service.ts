@@ -1,13 +1,17 @@
 import { supabase } from "@/lib/supabase-client.js";
 import type {
   GetConversationResponse,
+  MessageAttachment,
   Message,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
-import type { ChatAttachment } from "@/app/home/chat.types";
 
 const ATTACHMENTS_BUCKET = "attachments";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
+
+interface SignedMessageAttachment extends MessageAttachment {
+  url?: string;
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
@@ -56,7 +60,7 @@ function parseConversation(value: unknown): GetConversationResponse {
   };
 }
 
-function parseAttachment(value: unknown): ChatAttachment {
+function parseAttachment(value: unknown): SignedMessageAttachment {
   if (
     !isRecord(value) ||
     typeof value.path !== "string" ||
@@ -78,7 +82,7 @@ function parseAttachment(value: unknown): ChatAttachment {
 
 async function signAttachments(
   attachments: unknown[]
-): Promise<ChatAttachment[]> {
+): Promise<SignedMessageAttachment[]> {
   return Promise.all(
     attachments.map(async (value) => {
       const attachment = parseAttachment(value);
@@ -166,7 +170,7 @@ export async function sendConversationMessage(
   let messageWasInserted = false;
 
   try {
-    const storedAttachments: ChatAttachment[] = [];
+    const storedAttachments: MessageAttachment[] = [];
 
     for (const file of payload.attachments) {
       const safeName = file.name.replace(/[\\/\u0000-\u001f]/g, "_");
@@ -237,6 +241,8 @@ export async function hydrateRealtimeMessage(value: unknown): Promise<Message> {
   };
 }
 
-export function getMessageAttachments(message: Message): ChatAttachment[] {
+export function getMessageAttachments(
+  message: Message
+): SignedMessageAttachment[] {
   return message.attachments.map(parseAttachment);
 }

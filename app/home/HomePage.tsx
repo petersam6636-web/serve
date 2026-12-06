@@ -94,6 +94,9 @@ export default function HomePage({
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationUserId, setConversationUserId] = useState<string | null>(
+    null
+  );
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
@@ -165,6 +168,7 @@ export default function HomePage({
     let active = true;
 
     setConversationId(null);
+    setConversationUserId(null);
     setMessages([]);
     setMessagesError(null);
 
@@ -181,6 +185,7 @@ export default function HomePage({
       .then((conversation) => {
         if (!active) return;
         setConversationId(conversation.conversationId);
+        setConversationUserId(selectedChatId);
         setMessages(conversation.messages.map(toChatMessage));
       })
       .catch((error: unknown) => {
@@ -205,6 +210,7 @@ export default function HomePage({
   useEffect(() => {
     if (!conversationId || !selectedChatId) return;
 
+    let active = true;
     const channel = supabase
       .channel(`conversation:${conversationId}`)
       .on(
@@ -216,8 +222,12 @@ export default function HomePage({
           filter: `conversation_id=eq.${conversationId}`,
         },
         (payload) => {
+          if (!active) return;
+
           void hydrateRealtimeMessage(payload.new)
             .then((message: Message) => {
+              if (!active) return;
+
               setMessages((current) => {
                 if (current.some((item) => item.id === message.id)) {
                   return current;
@@ -231,13 +241,18 @@ export default function HomePage({
               });
             })
             .catch((error: unknown) => {
+              if (!active) return;
+
               console.error("Could not load a new message:", error);
               setMessagesError("A new message could not be displayed.");
             });
         }
       )
       .subscribe((status) => {
-        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+        if (
+          active &&
+          (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
+        ) {
           setMessagesError(
             "Live message updates are unavailable. Refresh to reconnect."
           );
@@ -245,6 +260,7 @@ export default function HomePage({
       });
 
     return () => {
+      active = false;
       void supabase.removeChannel(channel);
     };
   }, [conversationId, selectedChatId]);
@@ -262,7 +278,11 @@ export default function HomePage({
     recipientUserId: string,
     payload: ChatInputPayload
   ) => {
-    if (!conversationId || selectedChatId !== recipientUserId) {
+    if (
+      !conversationId ||
+      conversationUserId !== recipientUserId ||
+      selectedChatId !== recipientUserId
+    ) {
       throw new Error("The conversation is still loading. Please try again.");
     }
 
@@ -416,7 +436,10 @@ export default function HomePage({
             }
             isLoadingMessages={isLoadingMessages}
             messagesError={messagesError}
-            isConversationReady={Boolean(conversationId)}
+            isConversationReady={
+              Boolean(conversationId) &&
+              conversationUserId === selectedChatId
+            }
             view={activeView}
             theme={theme}
             preferences={preferences}
