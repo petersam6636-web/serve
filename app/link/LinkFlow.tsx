@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, LoaderCircle, RotateCw, Users } from "lucide-react";
 
@@ -168,7 +167,7 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
     if (status !== "linked" && status !== "already-linked") return;
 
     const timeout = window.setTimeout(() => {
-      router.replace("/home");
+      window.location.assign("/home");
     }, 3000);
 
     return () => window.clearTimeout(timeout);
@@ -246,12 +245,12 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
             </button>
           )}
 
-          <Link
+          <a
             href="/home"
             className="inline-flex items-center justify-center rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-violet-700"
           >
             Go to chat
-          </Link>
+          </a>
         </div>
       </section>
     </main>
