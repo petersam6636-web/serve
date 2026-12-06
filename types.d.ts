@@ -95,7 +95,7 @@ export type Database = {
           id?: string;
           created_at?: string;
           updated_at?: string;
-          conversation_id?: never;
+          conversation_id?: string | null;
           sender_id?: string | null;
           content?: string | null;
           attachments?: Json;
@@ -105,7 +105,7 @@ export type Database = {
           id?: string;
           created_at?: string;
           updated_at?: string;
-          conversation_id?: never;
+          conversation_id?: string | null;
           sender_id?: string | null;
           content?: string | null;
           attachments?: Json;
@@ -265,6 +265,13 @@ export type Database = {
           p_user_id: string;
         };
         Returns: GetMembersResponse;
+      };
+      getConversation: {
+        Args: {
+          p_user_id: string;
+          p_other_user_id: string;
+        };
+        Returns: GetConversationResponse;
       };
     };
     Enums: Record<string, never>;

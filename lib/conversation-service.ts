@@ -1,6 +1,7 @@
 import { supabase } from "@/lib/supabase-client.js";
 import type {
   GetConversationResponse,
+  Json,
   MessageAttachment,
   Message,
 } from "@/types";
@@ -18,27 +19,38 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseMessage(value: unknown): Message {
+  if (!isRecord(value)) {
+    throw new Error("The conversation RPC returned invalid message data.");
+  }
+
+  const id = value.id;
+  const conversationId = value.conversation_id;
+  const senderId = value.sender_id;
+  const content = value.content;
+  const attachments = value.attachments;
+  const isRead = value.is_read;
+  const createdAt = value.created_at;
+
   if (
-    !isRecord(value) ||
-    typeof value.id !== "string" ||
-    typeof value.conversation_id !== "string" ||
-    typeof value.sender_id !== "string" ||
-    (typeof value.content !== "string" && value.content !== null) ||
-    !Array.isArray(value.attachments) ||
-    typeof value.is_read !== "boolean" ||
-    typeof value.created_at !== "string"
+    typeof id !== "string" ||
+    typeof conversationId !== "string" ||
+    typeof senderId !== "string" ||
+    (typeof content !== "string" && content !== null) ||
+    !Array.isArray(attachments) ||
+    typeof isRead !== "boolean" ||
+    typeof createdAt !== "string"
   ) {
     throw new Error("The conversation RPC returned invalid message data.");
   }
 
   return {
-    id: value.id,
-    conversation_id: value.conversation_id,
-    sender_id: value.sender_id,
-    content: value.content,
-    attachments: value.attachments,
-    is_read: value.is_read,
-    created_at: value.created_at,
+    id,
+    conversation_id: conversationId,
+    sender_id: senderId,
+    content,
+    attachments,
+    is_read: isRead,
+    created_at: createdAt,
     ...(typeof value.updated_at === "string"
       ? { updated_at: value.updated_at }
       : {}),
@@ -170,7 +182,7 @@ export async function sendConversationMessage(
   let messageWasInserted = false;
 
   try {
-    const storedAttachments: MessageAttachment[] = [];
+    const storedAttachments: Json[] = [];
 
     for (const file of payload.attachments) {
       const safeName = file.name.replace(/[\\/\u0000-\u001f]/g, "_");
