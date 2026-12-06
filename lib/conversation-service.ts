@@ -20,6 +20,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null;
 }
 
+function isNullableString(value: unknown): value is string | null {
+  return value === null || typeof value === "string";
+}
+
 function formatSupabaseError(error: unknown): string {
   if (!isRecord(error)) {
     return error instanceof Error ? error.message : String(error);
@@ -405,8 +409,8 @@ function parseGroup(value: unknown): GroupConversation {
     typeof value.id !== "string" ||
     typeof value.conversation_id !== "string" ||
     typeof value.name !== "string" ||
-    (description !== null && typeof description !== "string") ||
-    (groupLogo !== null && typeof groupLogo !== "string") ||
+    !isNullableString(description) ||
+    !isNullableString(groupLogo) ||
     typeof value.created_by !== "string" ||
     typeof value.created_at !== "string"
   ) {
