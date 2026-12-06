@@ -119,24 +119,30 @@ function formatMessageTime(value: string): string {
 function playMessageSentSound(): void {
   if (typeof window === "undefined" || !window.AudioContext) return;
 
-  const context = new window.AudioContext();
-  const oscillator = context.createOscillator();
-  const gain = context.createGain();
-  const now = context.currentTime;
+  try {
+    const context = new window.AudioContext();
+    const oscillator = context.createOscillator();
+    const gain = context.createGain();
+    const now = context.currentTime;
 
-  oscillator.type = "sine";
-  oscillator.frequency.setValueAtTime(740, now);
-  oscillator.frequency.setValueAtTime(880, now + 0.07);
-  gain.gain.setValueAtTime(0.0001, now);
-  gain.gain.exponentialRampToValueAtTime(0.07, now + 0.015);
-  gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
-  oscillator.connect(gain);
-  gain.connect(context.destination);
-  oscillator.start(now);
-  oscillator.stop(now + 0.2);
-  oscillator.onended = () => {
-    void context.close();
-  };
+    oscillator.type = "sine";
+    oscillator.frequency.setValueAtTime(740, now);
+    oscillator.frequency.setValueAtTime(880, now + 0.07);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(0.07, now + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.19);
+    oscillator.connect(gain);
+    gain.connect(context.destination);
+    oscillator.start(now);
+    oscillator.stop(now + 0.2);
+    oscillator.onended = () => {
+      void context.close().catch((error: unknown) => {
+        console.error("Could not close the message sound context:", error);
+      });
+    };
+  } catch (error) {
+    console.error("Could not play the sent-message sound:", error);
+  }
 }
 
 function Avatar({
@@ -300,6 +306,14 @@ export default function RightPanel({
     setContextMenuMessageId(null);
     setMessageActionError(null);
   }, [chat?.id]);
+
+  useEffect(() => {
+    if (view !== "create-group") return;
+    setGroupName("");
+    setGroupDescription("");
+    setSelectedGroupMembers([]);
+    setGroupError(null);
+  }, [view]);
 
   useEffect(() => {
     if (!contextMenuMessageId) return;
@@ -1225,9 +1239,11 @@ export default function RightPanel({
               </p>
 
               <p className={`mt-1 text-xs ${subtleText}`}>
-                {onSendMessage
+                {onSendMessage && chat.kind !== "group"
                   ? "Send the first message to get the conversation started."
-                  : "This member is linked. Message sending is not configured yet."}
+                  : chat.kind === "group"
+                    ? "This group is ready. Group messaging will be added next."
+                    : "This member is linked. Message sending is not configured yet."}
               </p>
             </div>
           ) : (
@@ -1288,6 +1304,7 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => event.preventDefault()}
                     >
+                      {chat.kind !== "group" && (
                       <button
                         type="button"
                         aria-label="Message options"
@@ -1311,11 +1328,13 @@ export default function RightPanel({
                       >
                         <MoreHorizontal size={16} />
                       </button>
+                      )}
 
-                      {contextMenuMessageId === message.id && (
+                      {chat.kind !== "group" &&
+                        contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
-                          className={`absolute right-0 top-full z-30 mt-2 w-52 rounded-2xl p-2 shadow-xl ring-1 animate-in fade-in slide-in-from-top-1 duration-150 ${
+                          className={`absolute right-0 top-full z-30 mt-2 w-52 rounded-2xl p-2 shadow-xl ring-1 chat-pop-in ${
                             isDark
                               ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
                               : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
@@ -1344,17 +1363,19 @@ export default function RightPanel({
                             <Trash2 size={15} />
                             Delete for me
                           </button>
-                          <button
-                            type="button"
-                            disabled={deletingMessageId === message.id}
-                            onClick={() =>
-                              void deleteMessage(message.id, "permanently")
-                            }
-                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
-                          >
-                            <Trash2 size={15} />
-                            Delete permanently
-                          </button>
+                          {isMine && (
+                            <button
+                              type="button"
+                              disabled={deletingMessageId === message.id}
+                              onClick={() =>
+                                void deleteMessage(message.id, "permanently")
+                              }
+                              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 size={15} />
+                              Delete permanently
+                            </button>
+                          )}
                         </div>
                       )}
 
@@ -1433,7 +1454,7 @@ export default function RightPanel({
         </div>
       </div>
 
-      {onSendMessage ? (
+      {onSendMessage && chat.kind !== "group" ? (
         <>
           {sendError && (
             <div className="border-t border-red-200 bg-red-50 px-5 py-2 text-xs text-red-600">
@@ -1482,7 +1503,9 @@ export default function RightPanel({
               : "border-slate-200 bg-white text-slate-500"
           }`}
         >
-          Messaging will be available when the message service is connected.
+          {chat.kind === "group"
+            ? "Group messaging will be available in a later update."
+            : "Messaging will be available when the message service is connected."}
         </div>
       )}
     </section>

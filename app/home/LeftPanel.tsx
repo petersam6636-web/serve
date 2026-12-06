@@ -33,6 +33,8 @@ interface LeftPanelProps {
 
   unreadError?: string | null;
 
+  groupsError?: string | null;
+
   onSelectChat: (chatId: string) => void;
 
   onOpenSettings: () => void;
@@ -127,6 +129,7 @@ export default function LeftPanel({
   isLoading = false,
   error,
   unreadError,
+  groupsError,
   onSelectChat,
   onOpenSettings,
   onNewChat,
@@ -273,7 +276,7 @@ export default function LeftPanel({
                 <div
                   role="menu"
                   aria-label="Chat options"
-                  className={`absolute right-0 top-[calc(100%+8px)] z-50 w-52 origin-top-right rounded-2xl p-2 shadow-xl ring-1 animate-in fade-in slide-in-from-top-2 duration-150 ${
+                  className={`absolute right-0 top-[calc(100%+8px)] z-50 w-52 origin-top-right rounded-2xl p-2 shadow-xl ring-1 chat-pop-in ${
                     isDark
                       ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
                       : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
@@ -504,6 +507,14 @@ export default function LeftPanel({
                 className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
               >
                 Could not load unread messages: {unreadError}
+              </p>
+            )}
+            {groupsError && (
+              <p
+                role="alert"
+                className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+              >
+                Could not load groups: {groupsError}
               </p>
             )}
             <div className="space-y-1">

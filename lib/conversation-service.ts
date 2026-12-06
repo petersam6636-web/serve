@@ -64,8 +64,8 @@ function parseMessage(value: unknown): Message {
     typeof conversationId !== "string" ||
     typeof senderId !== "string" ||
     !Array.isArray(attachments) ||
-    typeof userDelete !== "boolean" ||
-    typeof linkDelete !== "boolean" ||
+    (userDelete !== undefined && typeof userDelete !== "boolean") ||
+    (linkDelete !== undefined && typeof linkDelete !== "boolean") ||
     typeof isRead !== "boolean" ||
     typeof createdAt !== "string"
   ) {
@@ -78,8 +78,8 @@ function parseMessage(value: unknown): Message {
     sender_id: senderId,
     content,
     attachments: attachments.map(parseAttachment),
-    user_delete: userDelete,
-    link_delete: linkDelete,
+    user_delete: userDelete === true,
+    link_delete: linkDelete === true,
     is_read: isRead,
     created_at: createdAt,
     ...(typeof updatedAt === "string" ? { updated_at: updatedAt } : {}),
@@ -141,6 +141,37 @@ async function signAttachments(
   );
 }
 
+async function hydrateMessageDeletionFlags(
+  messages: Message[]
+): Promise<Message[]> {
+  if (messages.length === 0) return messages;
+
+  const { data, error } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select("id, user_delete, link_delete")
+    .in(
+      "id",
+      messages.map((message) => message.id)
+    );
+
+  if (error) {
+    console.error("Could not load message deletion state:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  const flagsById = new Map(
+    (data ?? []).map((row) => [
+      row.id,
+      { user_delete: row.user_delete, link_delete: row.link_delete },
+    ])
+  );
+
+  return messages.map((message) => ({
+    ...message,
+    ...flagsById.get(message.id),
+  }));
+}
+
 export async function getConversation(
   userId: string,
   otherUserId: string
@@ -178,8 +209,11 @@ export async function getConversation(
   }
 
   const response = parseConversation(data);
+  const messagesWithDeletionState = await hydrateMessageDeletionFlags(
+    response.messages
+  );
   const messages = await Promise.all(
-    response.messages.map(async (message) => ({
+    messagesWithDeletionState.map(async (message) => ({
       ...message,
       attachments: await signAttachments(message.attachments),
     }))
@@ -400,6 +434,21 @@ export async function deleteConversationMessage(
   }
 
   if (mode === "permanently") {
+    const { data: message, error: lookupError } = await supabase
+      .from(TABLES.CONVERSATIONS)
+      .select("sender_id")
+      .eq("id", messageId)
+      .eq("conversation_id", conversationId)
+      .single();
+
+    if (lookupError) {
+      console.error("Could not find the message to delete:", lookupError);
+      throw new Error(formatSupabaseError(lookupError));
+    }
+    if (message.sender_id !== userId) {
+      throw new Error("Only the sender can permanently delete this message.");
+    }
+
     const { data, error } = await supabase
       .from(TABLES.CONVERSATIONS)
       .delete()
@@ -448,15 +497,20 @@ export async function deleteConversationMessage(
   }
 
   if (updatedMessage.user_delete && updatedMessage.link_delete) {
-    const { error: deleteError } = await supabase
+    const { data: deletedMessage, error: deleteError } = await supabase
       .from(TABLES.CONVERSATIONS)
       .delete()
       .eq("id", messageId)
-      .eq("conversation_id", conversationId);
+      .eq("conversation_id", conversationId)
+      .select("id")
+      .maybeSingle();
 
     if (deleteError) {
       console.error("Could not remove the hidden message:", deleteError);
       throw new Error(formatSupabaseError(deleteError));
+    }
+    if (!deletedMessage) {
+      throw new Error("The hidden message could not be removed.");
     }
   }
 }
@@ -606,6 +660,8 @@ export async function sendConversationMessage(
         sender_id: senderId,
         content: payload.content || null,
         attachments: storedAttachments,
+        user_delete: false,
+        link_delete: false,
         is_read: false,
       })
       .select()

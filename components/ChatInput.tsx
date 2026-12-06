@@ -359,8 +359,7 @@ export default function ChatInput({
                 w-[280px] max-w-[calc(100vw-32px)]
                 overflow-hidden rounded-2xl p-2
                 shadow-[0_12px_45px_rgba(0,0,0,0.16)]
-                ring-1 animate-in fade-in slide-in-from-bottom-2
-                duration-150 ${
+                ring-1 chat-pop-in ${
                 isDark
                   ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
                   : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"

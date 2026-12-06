@@ -515,8 +515,14 @@ export default function HomePage({
           new Date(right.created_at).getTime()
       )
     );
-    const summaries = await getUnreadConversationSummaries(authenticatedUserId);
-    setUnreadSummaries(summaries);
+    try {
+      const summaries = await getUnreadConversationSummaries(authenticatedUserId);
+      setUnreadSummaries(summaries);
+      setUnreadError(null);
+    } catch (error) {
+      console.error("Could not refresh unread messages after deletion:", error);
+      setUnreadError(error instanceof Error ? error.message : String(error));
+    }
   };
 
   // ==========================================
@@ -627,7 +633,8 @@ export default function HomePage({
             theme={theme}
             isLoading={isLoadingChats}
             error={chatsError}
-            unreadError={unreadError ?? groupsError}
+            unreadError={unreadError}
+            groupsError={groupsError}
             onSelectChat={handleSelectChat}
             onOpenSettings={handleOpenSettings}
             onNewGroup={() => setActiveView("create-group")}
