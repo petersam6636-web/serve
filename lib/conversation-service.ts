@@ -261,16 +261,17 @@ export async function getRecentConversationSummaries(
     throw new Error(formatSupabaseError(userMembershipsError));
   }
 
-  const conversationIds = [
-    ...new Set(
-      (userMemberships ?? []).flatMap((membership) => {
-        const conversationId = isRecord(membership)
-          ? membership.conversation_id
-          : null;
-        return typeof conversationId === "string" ? [conversationId] : [];
-      })
-    ),
-  ];
+  const conversationIdSet = new Set<string>();
+  for (const membership of userMemberships ?? []) {
+    const conversationId = isRecord(membership)
+      ? membership.conversation_id
+      : null;
+    if (typeof conversationId === "string") {
+      conversationIdSet.add(conversationId);
+    }
+  }
+
+  const conversationIds = Array.from(conversationIdSet);
   if (conversationIds.length === 0) return {};
 
   const { data: participants, error: participantsError } = await supabase
@@ -293,12 +294,13 @@ export async function getRecentConversationSummaries(
     throw new Error(formatSupabaseError(groupsError));
   }
 
-  const groupConversationIds = new Set(
-    (groups ?? []).flatMap((group) => {
-      const conversationId = isRecord(group) ? group.conversation_id : null;
-      return typeof conversationId === "string" ? [conversationId] : [];
-    })
-  );
+  const groupConversationIds = new Set<string>();
+  for (const group of groups ?? []) {
+    const conversationId = isRecord(group) ? group.conversation_id : null;
+    if (typeof conversationId === "string") {
+      groupConversationIds.add(conversationId);
+    }
+  }
   const participantsByConversation = new Map<string, Set<string>>();
 
   for (const participant of participants ?? []) {
