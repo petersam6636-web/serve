@@ -77,7 +77,7 @@ interface RightPanelProps {
     name: string,
     description: string,
     participantUserIds: string[],
-    groupLogo: string | null
+    groupLogo: File | null
   ) => Promise<void>;
 
   onThemeChange: (theme: ChatTheme) => void;
@@ -282,7 +282,9 @@ export default function RightPanel({
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
-  const [groupLogo, setGroupLogo] = useState("");
+  const [groupLogo, setGroupLogo] = useState<File | null>(null);
+  const [groupLogoPreview, setGroupLogoPreview] = useState<string | null>(null);
+  const groupLogoInputRef = useRef<HTMLInputElement>(null);
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
@@ -312,10 +314,22 @@ export default function RightPanel({
     if (view !== "create-group") return;
     setGroupName("");
     setGroupDescription("");
-    setGroupLogo("");
+    setGroupLogo(null);
+    if (groupLogoInputRef.current) groupLogoInputRef.current.value = "";
     setSelectedGroupMembers([]);
     setGroupError(null);
   }, [view]);
+
+  useEffect(() => {
+    if (!groupLogo) {
+      setGroupLogoPreview(null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(groupLogo);
+    setGroupLogoPreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [groupLogo]);
 
   useEffect(() => {
     if (!contextMenuMessageId) return;
@@ -401,7 +415,7 @@ export default function RightPanel({
         groupName,
         groupDescription,
         selectedGroupMembers,
-        groupLogo.trim() || null
+        groupLogo
       );
     } catch (error) {
       console.error("Could not create group:", error);
@@ -896,33 +910,65 @@ export default function RightPanel({
                 htmlFor="group-logo"
                 className="mb-2 block text-sm font-semibold"
               >
-                Group logo <span className={subtleText}>(optional image URL)</span>
+                Group logo <span className={subtleText}>(optional, up to 5 MB)</span>
               </label>
               <input
+                ref={groupLogoInputRef}
                 id="group-logo"
-                type="url"
-                value={groupLogo}
-                onChange={(event) => setGroupLogo(event.target.value)}
-                placeholder="https://example.com/group-logo.png"
-                className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                type="file"
+                accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
+                onChange={(event) => {
+                  const file = event.currentTarget.files?.[0] ?? null;
+                  event.currentTarget.value = "";
+                  if (!file) return;
+
+                  const supportedTypes = new Set([
+                    "image/avif",
+                    "image/gif",
+                    "image/jpeg",
+                    "image/png",
+                    "image/webp",
+                  ]);
+                  if (!supportedTypes.has(file.type)) {
+                    setGroupError("Choose an AVIF, GIF, JPEG, PNG, or WEBP image.");
+                    return;
+                  }
+                  if (file.size > 5 * 1024 * 1024) {
+                    setGroupError("The group logo must be 5 MB or smaller.");
+                    return;
+                  }
+
+                  setGroupError(null);
+                  setGroupLogo(file);
+                }}
+                className={`w-full rounded-xl border px-4 py-3 text-sm outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-[#7C3AED] file:px-3 file:py-2 file:font-semibold file:text-white transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
                   isDark
                     ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
                     : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"
                 }`}
               />
-              {groupLogo.trim() && (
+              {groupLogo && groupLogoPreview && (
                 <div className="mt-3 flex items-center gap-3">
                   <div className="size-14 overflow-hidden rounded-2xl border border-[#E8E2F0] bg-[#F1EDFA] dark:border-[#302844] dark:bg-[#201A35]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
-                      src={groupLogo}
+                      src={groupLogoPreview}
                       alt="Group logo preview"
                       className="size-full object-cover"
                     />
                   </div>
                   <span className={`text-xs ${subtleText}`}>
-                    Logo preview
+                    {groupLogo.name}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() => setGroupLogo(null)}
+                    className={`ml-auto text-xs font-medium ${
+                      isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
+                    }`}
+                  >
+                    Remove
+                  </button>
                 </div>
               )}
             </div>

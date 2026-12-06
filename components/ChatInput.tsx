@@ -6,6 +6,7 @@ import {
   useRef,
   useState,
   type ChangeEvent,
+  type DragEvent,
   type KeyboardEvent,
 } from "react";
 
@@ -127,12 +128,14 @@ export default function ChatInput({
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [isDraggingFiles, setIsDraggingFiles] = useState(false);
   const [imagePreviews, setImagePreviews] = useState<
     { file: File; url: string }[]
   >([]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
+  const dragEnterCount = useRef(0);
 
   const imageInputRef = useRef<HTMLInputElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
@@ -243,37 +246,73 @@ export default function ChatInput({
   // SELECT ATTACHMENTS
   // ============================================
 
+  const addFiles = (selectedFiles: File[]) => {
+    if (busy || selectedFiles.length === 0) return;
+
+    setAttachments((current) => {
+      const seen = new Set(
+        current.map(
+          (file) => `${file.name}-${file.size}-${file.lastModified}`
+        )
+      );
+      const next = [...current];
+
+      for (const file of selectedFiles) {
+        const key = `${file.name}-${file.size}-${file.lastModified}`;
+        if (seen.has(key) || next.length >= maxAttachments) continue;
+        seen.add(key);
+        next.push(file);
+      }
+
+      return next;
+    });
+  };
+
   const handleFilesSelected = (
     event: ChangeEvent<HTMLInputElement>
   ) => {
     const selectedFiles = Array.from(
       event.currentTarget.files ?? []
     );
-
-    if (selectedFiles.length > 0) {
-      setAttachments((current) => {
-        const existing = new Set(
-          current.map(
-            (file) =>
-              `${file.name}-${file.size}-${file.lastModified}`
-          )
-        );
-
-        const uniqueFiles = selectedFiles.filter((file) => {
-          const key = `${file.name}-${file.size}-${file.lastModified}`;
-
-          return !existing.has(key);
-        });
-
-        return [...current, ...uniqueFiles].slice(
-          0,
-          maxAttachments
-        );
-      });
-    }
-
+    addFiles(selectedFiles);
     // Allows selecting the same file again.
     event.currentTarget.value = "";
+  };
+
+  const containsFiles = (event: DragEvent<HTMLDivElement>) =>
+    Array.from(event.dataTransfer.types).includes("Files");
+
+  const handleDragEnter = (event: DragEvent<HTMLDivElement>) => {
+    if (!containsFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (busy) return;
+    dragEnterCount.current += 1;
+    setIsDraggingFiles(true);
+  };
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!containsFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (!busy) event.dataTransfer.dropEffect = "copy";
+  };
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!containsFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragEnterCount.current = Math.max(0, dragEnterCount.current - 1);
+    if (dragEnterCount.current === 0) setIsDraggingFiles(false);
+  };
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    if (!containsFiles(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    dragEnterCount.current = 0;
+    setIsDraggingFiles(false);
+    addFiles(Array.from(event.dataTransfer.files));
   };
 
   // ============================================
@@ -345,7 +384,23 @@ export default function ChatInput({
         <div
           ref={composerRef}
           className="relative"
+          onDragEnter={handleDragEnter}
+          onDragOver={handleDragOver}
+          onDragLeave={handleDragLeave}
+          onDrop={handleDrop}
         >
+          {isDraggingFiles && !busy && (
+            <div
+              aria-live="polite"
+              className={`pointer-events-none absolute inset-0 z-[60] flex items-center justify-center rounded-[28px] border-2 border-dashed text-sm font-semibold ${
+                isDark
+                  ? "border-[#A78BFA] bg-[#151225]/95 text-[#F5F3FF]"
+                  : "border-[#7C3AED] bg-white/95 text-[#191329]"
+              }`}
+            >
+              Drop files to attach
+            </div>
+          )}
 
           {/* =====================================
               ATTACHMENT POPUP

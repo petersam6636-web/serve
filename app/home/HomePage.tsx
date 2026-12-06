@@ -174,9 +174,7 @@ export default function HomePage({
             member.phone_number ??
             "Linked member",
           unreadCount:
-            selectedChatId === member.user_id
-              ? 0
-              : unread?.unreadCount ?? 0,
+            unread?.unreadCount ?? 0,
           lastMessageAt: activity?.lastMessageAt ?? null,
         };
       });
@@ -255,6 +253,78 @@ export default function HomePage({
 
     return () => {
       active = false;
+    };
+  }, [authenticatedUserId]);
+
+  useEffect(() => {
+    let active = true;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const channel = supabase
+      .channel(`chat-list:${authenticatedUserId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "conversations",
+          filter: `sender_id=neq.${authenticatedUserId}`,
+        },
+        () => {
+          if (refreshTimer) clearTimeout(refreshTimer);
+          refreshTimer = setTimeout(() => {
+            void getUnreadConversationSummaries(authenticatedUserId)
+              .then((summaries) => {
+                if (!active) return;
+                setUnreadSummaries(summaries);
+                setUnreadError(null);
+              })
+              .catch((error: unknown) => {
+                if (!active) return;
+                console.error("Failed to refresh unread message counts:", error);
+                setUnreadError(
+                  error instanceof Error ? error.message : String(error)
+                );
+              });
+
+            void getRecentConversationSummaries(authenticatedUserId)
+              .then((summaries) => {
+                if (!active) return;
+                setChatActivity((current) => {
+                  const next = { ...current };
+                  for (const [chatId, summary] of Object.entries(summaries)) {
+                    const latest = latestActivity(current[chatId], summary);
+                    if (latest) next[chatId] = latest;
+                  }
+                  return next;
+                });
+                setActivityError(null);
+              })
+              .catch((error: unknown) => {
+                if (!active) return;
+                console.error("Failed to refresh recent conversation activity:", error);
+                setActivityError(
+                  error instanceof Error ? error.message : String(error)
+                );
+              });
+          }, 200);
+        }
+      )
+      .subscribe((status) => {
+        if (
+          active &&
+          (status === "CHANNEL_ERROR" || status === "TIMED_OUT")
+        ) {
+          const error = "Live chat list updates are unavailable.";
+          setUnreadError(error);
+          setActivityError(error);
+        }
+      });
+
+    return () => {
+      active = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
     };
   }, [authenticatedUserId]);
 
@@ -617,32 +687,25 @@ export default function HomePage({
       payload
     );
     updateChatActivity(recipientUserId, sentMessage);
-
-    const conversation =
-      selectedChat?.kind === "group"
-        ? await getGroupConversation(authenticatedUserId, recipientUserId)
-        : await getConversation(authenticatedUserId, recipientUserId);
-    setMessages(
-      toVisibleChatMessages(
-        conversation.messages,
-        authenticatedUserId
-      ).sort(
-        (left, right) =>
-          new Date(left.created_at).getTime() -
-          new Date(right.created_at).getTime()
-      )
-    );
-    updateChatActivity(
-      recipientUserId,
-      mostRecentMessage(conversation.messages)
-    );
+    const visibleMessage = toChatMessage(sentMessage, authenticatedUserId);
+    if (visibleMessage) {
+      setMessages((current) =>
+        current.some((message) => message.id === visibleMessage.id)
+          ? current
+          : [...current, visibleMessage].sort(
+              (left, right) =>
+                new Date(left.created_at).getTime() -
+                new Date(right.created_at).getTime()
+            )
+      );
+    }
   };
 
   const handleCreateGroup = async (
     name: string,
     description: string,
     participantUserIds: string[],
-    groupLogo: string | null
+    groupLogo: File | null
   ) => {
     const group = await createGroupConversation(
       authenticatedUserId,

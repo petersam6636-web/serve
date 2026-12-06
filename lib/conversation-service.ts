@@ -11,6 +11,15 @@ import { TABLES } from "@/tableNames";
 
 const ATTACHMENTS_BUCKET = "attachments";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
+const MAX_GROUP_LOGO_SIZE = 5 * 1024 * 1024;
+const GROUP_LOGO_CONTENT_TYPES: Record<string, string> = {
+  avif: "image/avif",
+  gif: "image/gif",
+  jpeg: "image/jpeg",
+  jpg: "image/jpeg",
+  png: "image/png",
+  webp: "image/webp",
+};
 
 interface SignedMessageAttachment extends MessageAttachment {
   url?: string;
@@ -431,6 +440,24 @@ function parseGroup(value: unknown): GroupConversation {
   };
 }
 
+async function signGroupLogo(
+  group: GroupConversation
+): Promise<GroupConversation> {
+  const path = group.group_logo;
+  if (!path || /^https?:\/\//i.test(path)) return group;
+
+  const { data, error } = await supabase.storage
+    .from(ATTACHMENTS_BUCKET)
+    .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
+
+  if (error) {
+    console.error("Could not create a group logo URL:", error);
+    throw new Error(`Could not load the logo for "${group.name}".`);
+  }
+
+  return { ...group, group_logo: data.signedUrl };
+}
+
 export async function getUserGroups(): Promise<GroupConversation[]> {
   const { data, error } = await supabase.rpc("getUserGroups");
 
@@ -444,7 +471,7 @@ export async function getUserGroups(): Promise<GroupConversation[]> {
     throw new Error("The getUserGroups function returned invalid group data.");
   }
 
-  return data.map(parseGroup);
+  return Promise.all(data.map((group) => signGroupLogo(parseGroup(group))));
 }
 
 export async function createGroupConversation(
@@ -452,7 +479,7 @@ export async function createGroupConversation(
   name: string,
   description: string,
   participantUserIds: string[],
-  groupLogo: string | null
+  groupLogo: File | null
 ): Promise<GroupConversation> {
   const trimmedName = name.trim();
   if (!trimmedName) throw new Error("Enter a name for the group.");
@@ -483,13 +510,67 @@ export async function createGroupConversation(
     throw new Error(formatSupabaseError(conversationError));
   }
 
+  let groupLogoPath: string | null = null;
+  if (groupLogo) {
+    const extension = groupLogo.name.split(".").pop()?.toLowerCase();
+    const expectedContentType = extension
+      ? GROUP_LOGO_CONTENT_TYPES[extension]
+      : undefined;
+
+    if (
+      !expectedContentType ||
+      groupLogo.type !== expectedContentType ||
+      groupLogo.size > MAX_GROUP_LOGO_SIZE
+    ) {
+      const { error: cleanupError } = await supabase
+        .from(TABLES.CONVERSATIONS)
+        .delete()
+        .eq("id", conversation.id);
+      if (cleanupError) {
+        console.error("Could not clean up the new group conversation:", cleanupError);
+      }
+      throw new Error("Choose a supported image under 5 MB for the group logo.");
+    }
+
+    groupLogoPath = `${userId}/${conversation.id}/group-logo/${crypto.randomUUID()}.${extension}`;
+    const { error: uploadError } = await supabase.storage
+      .from(ATTACHMENTS_BUCKET)
+      .upload(groupLogoPath, groupLogo, {
+        cacheControl: "3600",
+        contentType: expectedContentType,
+        upsert: false,
+      });
+
+    if (uploadError) {
+      console.error("Group logo upload failed:", uploadError);
+      const { error: cleanupError } = await supabase
+        .from(TABLES.CONVERSATIONS)
+        .delete()
+        .eq("id", conversation.id);
+      if (cleanupError) {
+        console.error("Could not clean up the new group conversation:", cleanupError);
+      }
+      throw new Error(`Could not upload the group logo: ${formatSupabaseError(uploadError)}`);
+    }
+  }
+
+  const cleanupGroupLogo = async () => {
+    if (!groupLogoPath) return;
+    const { error } = await supabase.storage
+      .from(ATTACHMENTS_BUCKET)
+      .remove([groupLogoPath]);
+    if (error) {
+      console.error("Could not clean up the uploaded group logo:", error);
+    }
+  };
+
   const { data: group, error: groupError } = await supabase
     .from(TABLES.CONVERSATION_GROUPS)
     .insert({
       id: conversation.id,
       name: trimmedName,
       description: description.trim() || null,
-      group_logo: groupLogo,
+      group_logo: groupLogoPath,
       created_by: userId,
     })
     .select("id, conversation_id, name, description, group_logo, created_by, created_at")
@@ -497,6 +578,7 @@ export async function createGroupConversation(
 
   if (groupError) {
     console.error("Could not save group details:", groupError);
+    await cleanupGroupLogo();
     const { error: cleanupError } = await supabase
       .from(TABLES.CONVERSATIONS)
       .delete()
@@ -518,6 +600,7 @@ export async function createGroupConversation(
 
   if (groupMembersError) {
     console.error("Could not add group members:", groupMembersError);
+    await cleanupGroupLogo();
     const { error: groupCleanupError } = await supabase
       .from(TABLES.CONVERSATION_GROUPS)
       .delete()
@@ -547,6 +630,7 @@ export async function createGroupConversation(
 
   if (participantsError) {
     console.error("Could not add group members:", participantsError);
+    await cleanupGroupLogo();
     const { error: groupMembersCleanupError } = await supabase
       .from(TABLES.USER_GROUPS)
       .delete()
@@ -574,7 +658,7 @@ export async function createGroupConversation(
   }
 
   return {
-    ...parseGroup(group),
+    ...await signGroupLogo(parseGroup(group)),
     members_count: userIds.length,
   };
 }
