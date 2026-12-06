@@ -499,48 +499,61 @@ export default function HomePage({
         : getConversation(authenticatedUserId, selectedChatId);
 
     void loadConversation()
-      .then((conversation) => {
+      .then(async (conversation) => {
         if (!active) return;
         setConversationId(conversation.conversation_id);
         setConversationUserId(selectedChatId);
-        return markConversationMessagesRead(
-          conversation.conversation_id,
-          authenticatedUserId
-        ).then(loadConversation);
-      })
-      .then((conversation) => {
-        if (!active || !conversation) return;
-        setConversationId(conversation.conversation_id);
-        setConversationUserId(selectedChatId);
-        setMessages(
+        const sortedMessages = (conversationMessages: Message[]) =>
           toVisibleChatMessages(
-            conversation.messages,
+            conversationMessages,
             authenticatedUserId
           ).sort(
             (left, right) =>
               new Date(left.created_at).getTime() -
               new Date(right.created_at).getTime()
-          )
-        );
+          );
+        setMessages(sortedMessages(conversation.messages));
         updateChatActivity(
           selectedChatId,
           mostRecentMessage(conversation.messages)
         );
-        void getUnreadConversationSummaries(authenticatedUserId)
-          .then((summaries) => {
-            if (active) {
+
+        try {
+          await markConversationMessagesRead(
+            conversation.conversation_id,
+            authenticatedUserId
+          );
+          if (!active) return;
+
+          setMessages(
+            sortedMessages(
+              conversation.messages.map((message) =>
+                message.sender_id === authenticatedUserId
+                  ? message
+                  : { ...message, is_read: true }
+              )
+            )
+          );
+          void getUnreadConversationSummaries(authenticatedUserId)
+            .then((summaries) => {
+              if (!active) return;
               setUnreadSummaries(summaries);
               setUnreadError(null);
-            }
-          })
-          .catch((error: unknown) => {
-            console.error("Failed to refresh unread message counts:", error);
-            if (active) {
+            })
+            .catch((error: unknown) => {
+              if (!active) return;
+              console.error("Failed to refresh unread message counts:", error);
               setUnreadError(
                 error instanceof Error ? error.message : String(error)
               );
-            }
-          });
+            });
+        } catch (error) {
+          if (!active) return;
+          console.error("Could not mark conversation messages as read:", error);
+          setUnreadError(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
       })
       .catch((error: unknown) => {
         console.error("Failed to load conversation:", error);

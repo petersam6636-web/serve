@@ -2,6 +2,7 @@
 
 import {
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type FormEvent,
@@ -94,6 +95,17 @@ interface RightPanelProps {
 }
 
 type PreferenceKey = keyof ChatPreferences;
+
+interface MessageMenuAnchor {
+  element: HTMLElement;
+  isMine: boolean;
+}
+
+interface MessageMenuPosition {
+  top: number;
+  left: number;
+  maxHeight: number;
+}
 
 function getInitials(name: string): string {
   return name
@@ -278,6 +290,10 @@ export default function RightPanel({
   const [inviteUrl, setInviteUrl] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const [contextMenuMessageId, setContextMenuMessageId] = useState<string | null>(null);
+  const [messageMenuAnchor, setMessageMenuAnchor] =
+    useState<MessageMenuAnchor | null>(null);
+  const [messageMenuPosition, setMessageMenuPosition] =
+    useState<MessageMenuPosition | null>(null);
   const [messageActionError, setMessageActionError] = useState<string | null>(null);
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [groupName, setGroupName] = useState("");
@@ -290,6 +306,7 @@ export default function RightPanel({
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
   const longPressTimer = useRef<number | null>(null);
   const messageActionMenuRef = useRef<HTMLDivElement>(null);
+  const messagesViewportRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -307,6 +324,7 @@ export default function RightPanel({
   useEffect(() => {
     setSendError(null);
     setContextMenuMessageId(null);
+    setMessageMenuAnchor(null);
     setMessageActionError(null);
   }, [chat?.id]);
 
@@ -340,6 +358,7 @@ export default function RightPanel({
         !messageActionMenuRef.current.contains(event.target as Node)
       ) {
         setContextMenuMessageId(null);
+        setMessageMenuAnchor(null);
       }
     };
 
@@ -348,6 +367,60 @@ export default function RightPanel({
       document.removeEventListener("pointerdown", closeOnOutsideClick);
     };
   }, [contextMenuMessageId]);
+
+  useLayoutEffect(() => {
+    if (!contextMenuMessageId || !messageMenuAnchor) return;
+
+    const updatePosition = () => {
+      const menu = messageActionMenuRef.current;
+      const viewport = messagesViewportRef.current;
+      if (!menu || !viewport || !messageMenuAnchor.element.isConnected) return;
+
+      const menuRect = menu.getBoundingClientRect();
+      const anchorRect = messageMenuAnchor.element.getBoundingClientRect();
+      const viewportRect = viewport.getBoundingClientRect();
+      const gutter = 8;
+      const minLeft = viewportRect.left + gutter;
+      const maxLeft = Math.max(
+        minLeft,
+        viewportRect.right - menuRect.width - gutter
+      );
+      const preferredLeft = messageMenuAnchor.isMine
+        ? anchorRect.right - menuRect.width
+        : viewportRect.right - menuRect.width - gutter;
+      const left = Math.min(Math.max(preferredLeft, minLeft), maxLeft);
+
+      const spaceBelow = viewportRect.bottom - anchorRect.bottom - gutter;
+      const spaceAbove = anchorRect.top - viewportRect.top - gutter;
+      const openAbove =
+        spaceBelow < menuRect.height && spaceAbove > spaceBelow;
+      const preferredTop = openAbove
+        ? anchorRect.top - menuRect.height - gutter
+        : anchorRect.bottom + gutter;
+      const minTop = viewportRect.top + gutter;
+      const maxTop = Math.max(
+        minTop,
+        viewportRect.bottom - menuRect.height - gutter
+      );
+      const top = Math.min(Math.max(preferredTop, minTop), maxTop);
+
+      setMessageMenuPosition({
+        top,
+        left,
+        maxHeight: Math.max(0, viewportRect.height - gutter * 2),
+      });
+    };
+
+    updatePosition();
+    const viewport = messagesViewportRef.current;
+    window.addEventListener("resize", updatePosition);
+    viewport?.addEventListener("scroll", updatePosition, { passive: true });
+
+    return () => {
+      window.removeEventListener("resize", updatePosition);
+      viewport?.removeEventListener("scroll", updatePosition);
+    };
+  }, [contextMenuMessageId, messageMenuAnchor]);
 
   useEffect(
     () => () => {
@@ -358,13 +431,27 @@ export default function RightPanel({
     []
   );
 
-  const startMessageLongPress = (messageId: string) => {
+  const openMessageActions = (
+    messageId: string,
+    element: HTMLElement,
+    isMine: boolean
+  ) => {
+    setMessageMenuAnchor({ element, isMine });
+    setMessageMenuPosition(null);
+    setContextMenuMessageId(messageId);
+  };
+
+  const startMessageLongPress = (
+    messageId: string,
+    element: HTMLElement,
+    isMine: boolean
+  ) => {
     if (longPressTimer.current !== null) {
       window.clearTimeout(longPressTimer.current);
     }
 
     longPressTimer.current = window.setTimeout(() => {
-      setContextMenuMessageId(messageId);
+      openMessageActions(messageId, element, isMine);
       longPressTimer.current = null;
     }, 700);
   };
@@ -394,6 +481,7 @@ export default function RightPanel({
     try {
       await onDeleteMessage(chat.id, messageId, mode);
       setContextMenuMessageId(null);
+      setMessageMenuAnchor(null);
     } catch (error) {
       console.error("Could not delete the message:", error);
       setMessageActionError(
@@ -1251,6 +1339,7 @@ export default function RightPanel({
       {/* MESSAGE AREA */}
 
       <div
+        ref={messagesViewportRef}
         className={`relative min-h-0 flex-1 overflow-y-auto px-4 py-6 md:px-8 ${
           isDark
             ? "bg-[#090714]"
@@ -1384,18 +1473,39 @@ export default function RightPanel({
                         if (event.pointerType === "mouse" && event.button !== 0) {
                           return;
                         }
-                        startMessageLongPress(message.id);
+                        startMessageLongPress(
+                          message.id,
+                          event.currentTarget,
+                          isMine
+                        );
                       }}
                       onPointerUp={clearMessageLongPress}
                       onPointerLeave={clearMessageLongPress}
                       onPointerCancel={clearMessageLongPress}
-                      onContextMenu={(event) => event.preventDefault()}
+                      onContextMenu={(event) => {
+                        event.preventDefault();
+                        openMessageActions(
+                          message.id,
+                          event.currentTarget,
+                          isMine
+                        );
+                      }}
                     >
                       {chat.kind !== "group" &&
                         contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
-                          className={`absolute right-0 top-full z-30 mt-2 w-52 rounded-2xl p-2 shadow-xl ring-1 chat-pop-in ${
+                          style={
+                            messageMenuPosition
+                              ? {
+                                  position: "fixed",
+                                  top: messageMenuPosition.top,
+                                  left: messageMenuPosition.left,
+                                  maxHeight: messageMenuPosition.maxHeight,
+                                }
+                              : { position: "fixed", visibility: "hidden" }
+                          }
+                          className={`z-[80] w-52 overflow-y-auto rounded-2xl p-2 shadow-xl ring-1 chat-pop-in ${
                             isDark
                               ? "bg-[#201A35] text-[#F5F3FF] shadow-black/40 ring-[#302844]"
                               : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"

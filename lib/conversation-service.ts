@@ -138,21 +138,53 @@ function parseAttachment(value: unknown): SignedMessageAttachment {
 async function signAttachments(
   attachments: unknown[]
 ): Promise<SignedMessageAttachment[]> {
-  return Promise.all(
-    attachments.map(async (value) => {
-      const attachment = parseAttachment(value);
-      const { data, error } = await supabase.storage
-        .from(ATTACHMENTS_BUCKET)
-        .createSignedUrl(attachment.path, SIGNED_URL_TTL_SECONDS);
+  const parsedAttachments = attachments.map(parseAttachment);
+  const paths = [...new Set(parsedAttachments.map(({ path }) => path))];
+  if (paths.length === 0) return [];
 
-      if (error) {
-        console.error("Could not create an attachment URL:", error);
-        throw new Error(`Could not load attachment "${attachment.name}".`);
+  const signedUrls = new Map<string, string>();
+  for (let start = 0; start < paths.length; start += 100) {
+    const batch = paths.slice(start, start + 100);
+    const { data, error } = await supabase.storage
+      .from(ATTACHMENTS_BUCKET)
+      .createSignedUrls(batch, SIGNED_URL_TTL_SECONDS);
+
+    if (error) {
+      console.error("Could not create attachment URLs:", error);
+      throw new Error("Could not load message attachments.");
+    }
+
+    for (const result of data ?? []) {
+      if (typeof result.path === "string" && result.signedUrl) {
+        signedUrls.set(result.path, result.signedUrl);
       }
+    }
+  }
 
-      return { ...attachment, url: data.signedUrl };
-    })
-  );
+  return parsedAttachments.map((attachment) => {
+    const url = signedUrls.get(attachment.path);
+    if (!url) {
+      console.error("Could not create a signed URL for a message attachment.");
+      throw new Error(`Could not load attachment "${attachment.name}".`);
+    }
+    return { ...attachment, url };
+  });
+}
+
+async function signMessageAttachments(messages: Message[]): Promise<Message[]> {
+  const attachments = messages.flatMap((message) => message.attachments);
+  const signedAttachments = await signAttachments(attachments);
+  let attachmentIndex = 0;
+
+  return messages.map((message) => {
+    const nextIndex = attachmentIndex + message.attachments.length;
+    const messageAttachments = signedAttachments.slice(
+      attachmentIndex,
+      nextIndex
+    );
+    attachmentIndex = nextIndex;
+    return { ...message, attachments: messageAttachments };
+  });
 }
 
 async function hydrateMessageDeletionFlags(
@@ -237,12 +269,7 @@ export async function getConversation(
   const messagesWithDeletionState = await hydrateMessageDeletionFlags(
     response.messages
   );
-  const messages = await Promise.all(
-    messagesWithDeletionState.map(async (message) => ({
-      ...message,
-      attachments: await signAttachments(message.attachments),
-    }))
-  );
+  const messages = await signMessageAttachments(messagesWithDeletionState);
 
   return { ...response, messages };
 }
@@ -696,12 +723,7 @@ export async function getGroupConversation(
         !(row.sender_id === userId ? row.user_delete : row.link_delete)
     )
     .map(parseMessage);
-  const messages = await Promise.all(
-    visibleMessages.map(async (message) => ({
-      ...message,
-      attachments: await signAttachments(message.attachments),
-    }))
-  );
+  const messages = await signMessageAttachments(visibleMessages);
 
   return { conversation_id: conversationId, messages };
 }
