@@ -351,6 +351,17 @@ export interface MessageAttachment {
   size: number;
 }
 
+export interface Message {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string | null;
+  attachments: MessageAttachment[];
+  is_read: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
 export interface GetConversationResponse {
   conversation_id: string;
   messages: Message[];

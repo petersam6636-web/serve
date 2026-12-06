@@ -6,6 +6,7 @@ import type {
   Message,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
+import { TABLES } from "@/tableNames";
 
 const ATTACHMENTS_BUCKET = "attachments";
 const SIGNED_URL_TTL_SECONDS = 60 * 60;
@@ -181,6 +182,72 @@ export async function getConversation(
   return { ...response, messages };
 }
 
+export interface UnreadConversationSummary {
+  unreadCount: number;
+  lastMessageAt: string;
+  preview: string;
+}
+
+export async function getUnreadConversationSummaries(
+  userId: string
+): Promise<Record<string, UnreadConversationSummary>> {
+  const { data, error } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select("sender_id, content, attachments, created_at")
+    .eq("is_read", false)
+    .neq("sender_id", userId)
+    .order("created_at", { ascending: false });
+
+  if (error) {
+    console.error("Could not load unread messages:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  const summaries: Record<string, UnreadConversationSummary> = {};
+
+  for (const message of data ?? []) {
+    if (!message.sender_id) continue;
+
+    const existing = summaries[message.sender_id];
+    const attachments = Array.isArray(message.attachments)
+      ? message.attachments
+      : [];
+    const preview =
+      message.content?.trim() ||
+      (attachments.length > 0 ? "Photo or attachment" : "New message");
+
+    if (existing) {
+      existing.unreadCount += 1;
+      continue;
+    }
+
+    summaries[message.sender_id] = {
+      unreadCount: 1,
+      lastMessageAt: message.created_at,
+      preview,
+    };
+  }
+
+  return summaries;
+}
+
+export async function markConversationMessagesRead(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  const { error } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .update({ is_read: true })
+    .eq("conversation_id", conversationId)
+    .neq("sender_id", userId)
+    .eq("is_read", false);
+
+  if (error) {
+    console.error("Could not mark conversation messages as read:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+}
+
 export async function sendConversationMessage(
   conversationId: string,
   senderId: string,
@@ -239,13 +306,14 @@ export async function sendConversationMessage(
         sender_id: senderId,
         content: payload.content || null,
         attachments: storedAttachments,
+        is_read: false,
       })
       .select()
       .single();
 
     if (error) {
       console.error("Message insert failed:", error);
-      throw new Error("Your message could not be sent. Please try again.");
+      throw new Error(formatSupabaseError(error));
     }
 
     messageWasInserted = true;

@@ -11,7 +11,7 @@ import {
 
 import {
   Plus,
-  ArrowUp,
+  Send,
   Image as ImageIcon,
   FileText,
   File as FileIcon,
@@ -127,6 +127,9 @@ export default function ChatInput({
   const [attachments, setAttachments] = useState<File[]>([]);
   const [menuOpen, setMenuOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [imagePreviews, setImagePreviews] = useState<
+    { file: File; url: string }[]
+  >([]);
 
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const composerRef = useRef<HTMLDivElement>(null);
@@ -140,6 +143,18 @@ export default function ChatInput({
 
   const canSend =
     content.trim().length > 0 || attachments.length > 0;
+
+  useEffect(() => {
+    const previews = attachments
+      .filter((file) => file.type.startsWith("image/"))
+      .map((file) => ({ file, url: URL.createObjectURL(file) }));
+
+    setImagePreviews(previews);
+
+    return () => {
+      previews.forEach(({ url }) => URL.revokeObjectURL(url));
+    };
+  }, [attachments]);
 
   // ============================================
   // AUTO-RESIZE TEXTAREA
@@ -446,13 +461,28 @@ export default function ChatInput({
                           : "bg-white/80"
                       }`}
                     >
-                      <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
-                        isDark
-                          ? "bg-white/[0.09] text-[#C4B5FD]"
-                          : "bg-[#F1EDFA] text-[#7C3AED]"
-                      }`}>
-                        <Icon size={18} />
-                      </div>
+                      {file.type.startsWith("image/") ? (
+                        <div className="size-10 shrink-0 overflow-hidden rounded-xl bg-black/5">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={
+                              imagePreviews.find(
+                                (preview) => preview.file === file
+                              )?.url
+                            }
+                            alt={`Preview of ${file.name}`}
+                            className="size-full object-cover"
+                          />
+                        </div>
+                      ) : (
+                        <div className={`flex size-9 shrink-0 items-center justify-center rounded-xl ${
+                          isDark
+                            ? "bg-white/[0.09] text-[#C4B5FD]"
+                            : "bg-[#F1EDFA] text-[#7C3AED]"
+                        }`}>
+                          <Icon size={18} />
+                        </div>
+                      )}
 
                       <div className="min-w-0 flex-1">
                         <p className={`truncate text-xs font-medium ${isDark ? "text-[#F5F3FF]" : "text-[#191329]"}`}>
@@ -571,9 +601,9 @@ export default function ChatInput({
                     className="animate-spin"
                   />
                 ) : (
-                  <ArrowUp
+                  <Send
                     size={21}
-                    strokeWidth={2.5}
+                    strokeWidth={2.2}
                   />
                 )}
               </button>

@@ -16,7 +16,9 @@ import {
 import {
   getConversation,
   getMessageAttachments,
+  getUnreadConversationSummaries,
   hydrateRealtimeMessage,
+  markConversationMessagesRead,
   sendConversationMessage,
 } from "@/lib/conversation-service";
 import type { Message } from "@/types";
@@ -69,9 +71,26 @@ export default function HomePage({
         title: member.full_name.trim() || member.email,
         subtitle: member.email,
         kind: "member" as const,
-        preview: member.email || member.phone_number || "Linked member",
-      })),
-    [members]
+        preview:
+          unreadSummaries[member.user_id]?.preview ??
+          member.email ??
+          member.phone_number ??
+          "Linked member",
+        unreadCount: unreadSummaries[member.user_id]?.unreadCount ?? 0,
+        lastMessageAt: unreadSummaries[member.user_id]?.lastMessageAt ?? null,
+      })).sort((left, right) => {
+        const unreadDifference =
+          (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
+        if (unreadDifference !== 0) return unreadDifference;
+        if (left.unreadCount && right.unreadCount) {
+          return (
+            new Date(right.lastMessageAt ?? 0).getTime() -
+            new Date(left.lastMessageAt ?? 0).getTime()
+          );
+        }
+        return 0;
+      }),
+    [members, unreadSummaries]
   );
   const isLoadingChats = false;
   const chatsError = membersError;
@@ -100,10 +119,38 @@ export default function HomePage({
   const [messages, setMessages] = useState<ChatMessageItem[]>([]);
   const [isLoadingMessages, setIsLoadingMessages] = useState(false);
   const [messagesError, setMessagesError] = useState<string | null>(null);
+  const [unreadSummaries, setUnreadSummaries] = useState<
+    Awaited<ReturnType<typeof getUnreadConversationSummaries>>
+  >({});
+  const [unreadError, setUnreadError] = useState<string | null>(null);
 
   useEffect(() => {
     setAuthenticatedId(authenticatedUserId);
   }, [authenticatedUserId, setAuthenticatedId]);
+
+  useEffect(() => {
+    let active = true;
+
+    void getUnreadConversationSummaries(authenticatedUserId)
+      .then((summaries) => {
+        if (active) {
+          setUnreadSummaries(summaries);
+          setUnreadError(null);
+        }
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load unread message counts:", error);
+        if (active) {
+          setUnreadError(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId]);
 
   useEffect(() => {
     const syncTheme = () => setTheme(getThemeSnapshot());
@@ -186,7 +233,37 @@ export default function HomePage({
         if (!active) return;
         setConversationId(conversation.conversation_id);
         setConversationUserId(selectedChatId);
-        setMessages(conversation.messages.map(toChatMessage));
+        return markConversationMessagesRead(
+          conversation.conversation_id,
+          authenticatedUserId
+        ).then(() => getConversation(authenticatedUserId, selectedChatId));
+      })
+      .then((conversation) => {
+        if (!active || !conversation) return;
+        setConversationId(conversation.conversation_id);
+        setConversationUserId(selectedChatId);
+        setMessages(
+          conversation.messages.map(toChatMessage).sort(
+            (left, right) =>
+              new Date(left.created_at).getTime() -
+              new Date(right.created_at).getTime()
+          )
+        );
+        void getUnreadConversationSummaries(authenticatedUserId)
+          .then((summaries) => {
+            if (active) {
+              setUnreadSummaries(summaries);
+              setUnreadError(null);
+            }
+          })
+          .catch((error: unknown) => {
+            console.error("Failed to refresh unread message counts:", error);
+            if (active) {
+              setUnreadError(
+                error instanceof Error ? error.message : String(error)
+              );
+            }
+          });
       })
       .catch((error: unknown) => {
         console.error("Failed to load conversation:", error);
@@ -239,6 +316,14 @@ export default function HomePage({
                     new Date(right.created_at).getTime()
                 );
               });
+              void getUnreadConversationSummaries(authenticatedUserId)
+                .then(setUnreadSummaries)
+                .catch((error: unknown) => {
+                  console.error("Failed to refresh unread message counts:", error);
+                  setUnreadError(
+                    error instanceof Error ? error.message : String(error)
+                  );
+                });
             })
             .catch((error: unknown) => {
               if (!active) return;
@@ -263,7 +348,7 @@ export default function HomePage({
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [conversationId, selectedChatId]);
+  }, [authenticatedUserId, conversationId, selectedChatId]);
 
   // ==========================================
   // OPEN CONVERSATION
@@ -286,20 +371,23 @@ export default function HomePage({
       throw new Error("The conversation is still loading. Please try again.");
     }
 
-    const message = await sendConversationMessage(
+    await sendConversationMessage(
       conversationId,
       authenticatedUserId,
       payload
     );
 
-    setMessages((current) => {
-      if (current.some((item) => item.id === message.id)) return current;
-      return [...current, toChatMessage(message)].sort(
+    const conversation = await getConversation(
+      authenticatedUserId,
+      recipientUserId
+    );
+    setMessages(
+      conversation.messages.map(toChatMessage).sort(
         (left, right) =>
           new Date(left.created_at).getTime() -
           new Date(right.created_at).getTime()
-      );
-    });
+      )
+    );
   };
 
   // ==========================================
@@ -410,6 +498,7 @@ export default function HomePage({
             theme={theme}
             isLoading={isLoadingChats}
             error={chatsError}
+            unreadError={unreadError}
             onSelectChat={handleSelectChat}
             onOpenSettings={handleOpenSettings}
           />
