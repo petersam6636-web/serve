@@ -184,7 +184,7 @@ export default function HomePage({
     void getConversation(authenticatedUserId, selectedChatId)
       .then((conversation) => {
         if (!active) return;
-        setConversationId(conversation.conversationId);
+        setConversationId(conversation.conversation_id);
         setConversationUserId(selectedChatId);
         setMessages(conversation.messages.map(toChatMessage));
       })

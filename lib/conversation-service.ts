@@ -1,4 +1,4 @@
-import { supabase } from "@/lib/supabase-client.js";
+import { supabase } from "@/lib/supabase";
 import type {
   GetConversationResponse,
   Json,
@@ -137,7 +137,7 @@ async function signAttachments(
 export async function getConversation(
   userId: string,
   otherUserId: string
-): Promise<{ conversationId: string; messages: Message[] }> {
+): Promise<GetConversationResponse> {
   if (!userId || !otherUserId) {
     throw new Error("Both user IDs are required.");
   }
@@ -178,7 +178,7 @@ export async function getConversation(
     }))
   );
 
-  return { conversationId: response.conversation_id, messages };
+  return { ...response, messages };
 }
 
 export async function sendConversationMessage(

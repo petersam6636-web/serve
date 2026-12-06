@@ -342,16 +342,7 @@ export interface ConversationMember {
   created_at: string;
 }
 
-export interface Message {
-  id: string;
-  conversation_id: string;
-  sender_id: string;
-  content: string | null;
-  attachments: unknown[];
-  is_read: boolean;
-  created_at: string;
-  updated_at?: string;
-}
+
 
 export interface MessageAttachment {
   path: string;
