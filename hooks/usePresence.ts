@@ -81,17 +81,21 @@ export function usePresence(
         config: { presence: { key: userId } },
       });
 
-      const updateOnlineState = () => {
-        if (!active) return;
-        const isOnline = Object.values(channel.presenceState()).some(
-          (sessions) => sessions.length > 0
-        );
+      const setPeerOnline = (isOnline: boolean) => {
         setOnlineIds((current) => {
           const next = new Set(current);
           if (isOnline) next.add(peerId);
           else next.delete(peerId);
           return next;
         });
+      };
+
+      const updateOnlineState = () => {
+        if (!active) return;
+        const isOnline = Object.values(channel.presenceState()).some(
+          (sessions) => sessions.length > 0
+        );
+        setPeerOnline(isOnline);
       };
 
       channel
@@ -106,7 +110,7 @@ export function usePresence(
               current?.key === peerUserIdsKey ? null : current
             );
           } else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
-            updateOnlineState();
+            setPeerOnline(false);
             console.error(
               `Could not connect to presence for member ${peerId}:`,
               status
@@ -228,6 +232,7 @@ export function usePresence(
             setOwnStatusError("Your online status could not be shared.");
           })
           .catch((error: unknown) => {
+            if (!active) return;
             console.error("Could not publish your online status:", error);
             setOwnStatusError("Your online status could not be shared.");
           });

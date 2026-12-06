@@ -519,7 +519,7 @@ export default function RightPanel({
     element: HTMLElement,
     isMine: boolean
   ) => {
-    if (!isMine) return;
+    if (!chat || chat.kind === "group") return;
 
     if (longPressTimer.current !== null) {
       window.clearTimeout(longPressTimer.current);
@@ -1479,7 +1479,7 @@ export default function RightPanel({
                   : "border-[#E8E2F0] bg-white text-[#191329]"
               }`}
             >
-              Press and hold your message for 1 second to delete it.
+              Press and hold a message for 1 second to see deletion options.
             </div>
           </div>
         )}
@@ -1627,7 +1627,7 @@ export default function RightPanel({
                       onPointerCancel={clearMessageLongPress}
                       onContextMenu={(event) => {
                         event.preventDefault();
-                        if (!isMine) return;
+                        if (chat.kind === "group") return;
                         openMessageActions(
                           message.id,
                           event.currentTarget,
@@ -1636,7 +1636,6 @@ export default function RightPanel({
                       }}
                     >
                       {chat.kind !== "group" &&
-                        isMine &&
                         contextMenuMessageId === message.id && (
                         <div
                           ref={messageActionMenuRef}
@@ -1667,21 +1666,38 @@ export default function RightPanel({
                           <button
                             type="button"
                             disabled={deletingMessageId === message.id}
-                            onClick={() => {
-                              setPendingPermanentDeleteId(message.id);
-                              if (messageMenuTimer.current !== null) {
-                                window.clearTimeout(messageMenuTimer.current);
-                                messageMenuTimer.current = null;
-                              }
-                              setContextMenuMessageId(null);
-                              setMessageMenuAnchor(null);
-                              setMessageMenuPosition(null);
-                            }}
-                            className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                            onClick={() =>
+                              void deleteMessage(message.id, "for-me")
+                            }
+                            className={`flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition disabled:opacity-50 ${
+                              isDark
+                                ? "hover:bg-white/[0.07]"
+                                : "hover:bg-[#F1EDFA]"
+                            }`}
                           >
                             <Trash2 size={15} />
-                            Delete permanently
+                            Delete for me
                           </button>
+                          {isMine && (
+                            <button
+                              type="button"
+                              disabled={deletingMessageId === message.id}
+                              onClick={() => {
+                                setPendingPermanentDeleteId(message.id);
+                                if (messageMenuTimer.current !== null) {
+                                  window.clearTimeout(messageMenuTimer.current);
+                                  messageMenuTimer.current = null;
+                                }
+                                setContextMenuMessageId(null);
+                                setMessageMenuAnchor(null);
+                                setMessageMenuPosition(null);
+                              }}
+                              className="flex w-full items-center gap-2 rounded-xl px-3 py-2.5 text-left text-sm text-red-600 transition hover:bg-red-50 disabled:opacity-50 dark:text-red-300 dark:hover:bg-red-950/40"
+                            >
+                              <Trash2 size={15} />
+                              Delete permanently
+                            </button>
+                          )}
                         </div>
                       )}
 
