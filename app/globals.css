@@ -18,34 +18,6 @@
   --color-emerald-950: #2e1065;
 }
 
-:root {
-  color-scheme: light;
-  --auth-primary: #7c3aed;
-  --auth-primary-hover: #6d28d9;
-  --auth-page: #f8f7fc;
-  --auth-surface: #ffffff;
-  --auth-soft: #f1edfa;
-  --auth-text: #191329;
-  --auth-muted: #706b80;
-  --auth-border: #e8e2f0;
-  --auth-danger: #b42335;
-  --auth-danger-soft: #fff1f2;
-}
-
-html[data-theme="dark"] {
-  color-scheme: dark;
-  --auth-primary: #a78bfa;
-  --auth-primary-hover: #8b5cf6;
-  --auth-page: #090714;
-  --auth-surface: #151225;
-  --auth-soft: #201a35;
-  --auth-text: #f5f3ff;
-  --auth-muted: #aaa3bb;
-  --auth-border: #302844;
-  --auth-danger: #fca5a5;
-  --auth-danger-soft: #321a29;
-}
-
 * {
   box-sizing: border-box;
 }
@@ -55,13 +27,6 @@ body {
   min-height: 100%;
 }
 
-body {
-  margin: 0;
-  background: var(--auth-page);
-  color: var(--auth-text);
-  font-family: Arial, Helvetica, sans-serif;
-}
-
 button,
 input {
   font: inherit;
@@ -69,6 +34,11 @@ input {
 
 a:focus-visible,
 button:focus-visible {
-  outline: 2px solid var(--auth-primary);
+  outline: 2px solid #7c3aed;
   outline-offset: 3px;
+}
+
+html[data-theme="dark"] a:focus-visible,
+html[data-theme="dark"] button:focus-visible {
+  outline-color: #a78bfa;
 }

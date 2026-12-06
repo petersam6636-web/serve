@@ -1,0 +1,654 @@
+
+"use client";
+
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type KeyboardEvent,
+} from "react";
+
+import {
+  Plus,
+  ArrowUp,
+  Image as ImageIcon,
+  FileText,
+  File as FileIcon,
+  Music2,
+  X,
+  LoaderCircle,
+} from "lucide-react";
+
+// ============================================
+// TYPES
+// ============================================
+
+export interface ChatInputPayload {
+  content: string;
+  attachments: File[];
+}
+
+export interface ChatInputProps {
+  onSend: (payload: ChatInputPayload) => void | Promise<void>;
+  placeholder?: string;
+  disabled?: boolean;
+  isSending?: boolean;
+  maxAttachments?: number;
+  onSendError?: (error: unknown) => void;
+}
+
+type AttachmentKind = "image" | "pdf" | "file" | "audio";
+
+interface AttachmentOption {
+  type: AttachmentKind;
+  label: string;
+  description: string;
+  icon: typeof ImageIcon;
+}
+
+// ============================================
+// CONSTANTS
+// ============================================
+
+const MAX_TEXTAREA_HEIGHT = 200;
+
+const ATTACHMENT_OPTIONS: AttachmentOption[] = [
+  {
+    type: "image",
+    label: "Photos and images",
+    description: "JPG, PNG, WEBP and more",
+    icon: ImageIcon,
+  },
+  {
+    type: "pdf",
+    label: "PDF document",
+    description: "Choose a PDF document",
+    icon: FileText,
+  },
+  {
+    type: "file",
+    label: "Upload file",
+    description: "Choose any file",
+    icon: FileIcon,
+  },
+  {
+    type: "audio",
+    label: "Audio",
+    description: "MP3, WAV and other audio",
+    icon: Music2,
+  },
+];
+
+// ============================================
+// HELPERS
+// ============================================
+
+function formatFileSize(size: number): string {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(1)} KB`;
+  }
+
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileIcon(file: File) {
+  if (file.type.startsWith("image/")) return ImageIcon;
+
+  if (
+    file.type === "application/pdf" ||
+    file.name.toLowerCase().endsWith(".pdf")
+  ) {
+    return FileText;
+  }
+
+  if (file.type.startsWith("audio/")) return Music2;
+
+  return FileIcon;
+}
+
+// ============================================
+// CHAT INPUT COMPONENT
+// ============================================
+
+export default function ChatInput({
+  onSend,
+  placeholder = "Message...",
+  disabled = false,
+  isSending = false,
+  maxAttachments = 10,
+  onSendError,
+}: ChatInputProps) {
+  const [content, setContent] = useState("");
+  const [attachments, setAttachments] = useState<File[]>([]);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const composerRef = useRef<HTMLDivElement>(null);
+
+  const imageInputRef = useRef<HTMLInputElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const audioInputRef = useRef<HTMLInputElement>(null);
+
+  const busy = disabled || isSending || submitting;
+
+  const canSend =
+    content.trim().length > 0 || attachments.length > 0;
+
+  // ============================================
+  // AUTO-RESIZE TEXTAREA
+  // ============================================
+
+  useEffect(() => {
+    const textarea = textareaRef.current;
+
+    if (!textarea) return;
+
+    textarea.style.height = "auto";
+
+    const height = Math.min(
+      textarea.scrollHeight,
+      MAX_TEXTAREA_HEIGHT
+    );
+
+    textarea.style.height = `${height}px`;
+
+    textarea.style.overflowY =
+      textarea.scrollHeight > MAX_TEXTAREA_HEIGHT
+        ? "auto"
+        : "hidden";
+  }, [content]);
+
+  // ============================================
+  // CLOSE ATTACHMENT MENU ON OUTSIDE CLICK
+  // ============================================
+
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    const handleOutsideClick = (event: PointerEvent) => {
+      if (
+        composerRef.current &&
+        !composerRef.current.contains(event.target as Node)
+      ) {
+        setMenuOpen(false);
+      }
+    };
+
+    const handleEscape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMenuOpen(false);
+      }
+    };
+
+    document.addEventListener(
+      "pointerdown",
+      handleOutsideClick
+    );
+
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener(
+        "pointerdown",
+        handleOutsideClick
+      );
+
+      document.removeEventListener(
+        "keydown",
+        handleEscape
+      );
+    };
+  }, [menuOpen]);
+
+  // ============================================
+  // OPEN FILE PICKER
+  // ============================================
+
+  const openFilePicker = (type: AttachmentKind) => {
+    setMenuOpen(false);
+
+    const inputs = {
+      image: imageInputRef,
+      pdf: pdfInputRef,
+      file: fileInputRef,
+      audio: audioInputRef,
+    };
+
+    inputs[type].current?.click();
+  };
+
+  // ============================================
+  // SELECT ATTACHMENTS
+  // ============================================
+
+  const handleFilesSelected = (
+    event: ChangeEvent<HTMLInputElement>
+  ) => {
+    const selectedFiles = Array.from(
+      event.currentTarget.files ?? []
+    );
+
+    if (selectedFiles.length > 0) {
+      setAttachments((current) => {
+        const existing = new Set(
+          current.map(
+            (file) =>
+              `${file.name}-${file.size}-${file.lastModified}`
+          )
+        );
+
+        const uniqueFiles = selectedFiles.filter((file) => {
+          const key = `${file.name}-${file.size}-${file.lastModified}`;
+
+          return !existing.has(key);
+        });
+
+        return [...current, ...uniqueFiles].slice(
+          0,
+          maxAttachments
+        );
+      });
+    }
+
+    // Allows selecting the same file again.
+    event.currentTarget.value = "";
+  };
+
+  // ============================================
+  // REMOVE ATTACHMENT
+  // ============================================
+
+  const removeAttachment = (index: number) => {
+    setAttachments((current) =>
+      current.filter((_, i) => i !== index)
+    );
+  };
+
+  // ============================================
+  // SEND MESSAGE
+  // ============================================
+
+  const handleSend = async () => {
+    if (busy || !canSend) return;
+
+    const message = content.trim();
+
+    try {
+      setSubmitting(true);
+
+      await onSend({
+        content: message,
+        attachments: [...attachments],
+      });
+
+      // Clear only after successful submission.
+      setContent("");
+      setAttachments([]);
+      setMenuOpen(false);
+
+      textareaRef.current?.focus();
+    } catch (error) {
+      console.error("Message sending failed:", error);
+      onSendError?.(error);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // ============================================
+  // KEYBOARD SHORTCUTS
+  // ============================================
+
+  const handleKeyDown = (
+    event: KeyboardEvent<HTMLTextAreaElement>
+  ) => {
+    if (
+      event.key === "Enter" &&
+      !event.shiftKey &&
+      !event.nativeEvent.isComposing
+    ) {
+      event.preventDefault();
+      void handleSend();
+    }
+  };
+
+  // ============================================
+  // UI
+  // ============================================
+
+  return (
+    <div className="w-full px-3 pb-3 sm:px-4 sm:pb-4">
+      <div className="mx-auto w-full max-w-3xl">
+
+        <div
+          ref={composerRef}
+          className="relative"
+        >
+
+          {/* =====================================
+              ATTACHMENT POPUP
+          ====================================== */}
+
+          {menuOpen && (
+            <div
+              role="menu"
+              aria-label="Choose an attachment"
+              className="
+                absolute bottom-[calc(100%+12px)] left-0 z-50
+                w-[280px] max-w-[calc(100vw-32px)]
+                overflow-hidden rounded-2xl
+                bg-white p-2
+                shadow-[0_12px_45px_rgba(0,0,0,0.16)]
+                ring-1 ring-black/[0.06]
+                dark:bg-[#262626]
+                dark:shadow-[0_12px_45px_rgba(0,0,0,0.4)]
+                dark:ring-white/[0.08]
+                animate-in fade-in slide-in-from-bottom-2
+                duration-150
+              "
+            >
+              <div className="px-3 pb-2 pt-2">
+                <p className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">
+                  ATTACH FILES
+                </p>
+              </div>
+
+              <div className="space-y-1">
+                {ATTACHMENT_OPTIONS.map((option) => {
+                  const Icon = option.icon;
+
+                  return (
+                    <button
+                      key={option.type}
+                      type="button"
+                      role="menuitem"
+                      disabled={
+                        busy ||
+                        attachments.length >= maxAttachments
+                      }
+                      onClick={() =>
+                        openFilePicker(option.type)
+                      }
+                      className="
+                        flex w-full items-center gap-3
+                        rounded-xl px-3 py-3 text-left
+                        transition-colors
+                        hover:bg-neutral-100
+                        disabled:cursor-not-allowed
+                        disabled:opacity-40
+                        dark:hover:bg-white/[0.07]
+                      "
+                    >
+                      <div
+                        className="
+                          flex size-10 shrink-0 items-center
+                          justify-center rounded-xl
+                          bg-neutral-100 text-neutral-700
+                          dark:bg-white/[0.08]
+                          dark:text-neutral-200
+                        "
+                      >
+                        <Icon size={19} strokeWidth={1.8} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="text-sm font-medium text-neutral-900 dark:text-white">
+                          {option.label}
+                        </p>
+
+                        <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                          {option.description}
+                        </p>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              <div className="px-3 pb-2 pt-2">
+                <p className="text-[11px] text-neutral-400">
+                  Up to {maxAttachments} attachments
+                </p>
+              </div>
+            </div>
+          )}
+
+          {/* =====================================
+              MAIN INPUT CONTAINER
+          ====================================== */}
+
+          <div
+            className="
+              w-full overflow-visible
+              rounded-[28px]
+              bg-[#f4f4f4] dark:bg-[#303030]
+              shadow-[0_2px_12px_rgba(0,0,0,0.035)]
+              dark:shadow-[0_2px_14px_rgba(0,0,0,0.16)]
+              transition-colors duration-200
+            "
+          >
+
+            {/* ATTACHMENT PREVIEWS */}
+
+            {attachments.length > 0 && (
+              <div className="flex flex-wrap gap-2 px-4 pt-4">
+                {attachments.map((file, index) => {
+                  const Icon = getFileIcon(file);
+
+                  return (
+                    <div
+                      key={`${file.name}-${file.lastModified}-${file.size}`}
+                      className="
+                        group flex max-w-[220px] items-center
+                        gap-2 rounded-2xl
+                        bg-black/[0.045] px-3 py-2
+                        dark:bg-white/[0.07]
+                      "
+                    >
+                      <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-white text-neutral-600 dark:bg-white/[0.09] dark:text-neutral-200">
+                        <Icon size={18} />
+                      </div>
+
+                      <div className="min-w-0 flex-1">
+                        <p className="truncate text-xs font-medium text-neutral-800 dark:text-neutral-100">
+                          {file.name}
+                        </p>
+
+                        <p className="text-[10px] text-neutral-500 dark:text-neutral-400">
+                          {formatFileSize(file.size)}
+                        </p>
+                      </div>
+
+                      <button
+                        type="button"
+                        aria-label={`Remove ${file.name}`}
+                        onClick={() =>
+                          removeAttachment(index)
+                        }
+                        className="
+                          flex size-6 shrink-0 items-center
+                          justify-center rounded-full
+                          text-neutral-500
+                          transition-colors
+                          hover:bg-black/10 hover:text-neutral-900
+                          dark:hover:bg-white/10
+                          dark:hover:text-white
+                        "
+                      >
+                        <X size={14} />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
+            {/* INPUT ROW */}
+
+            <div className="flex items-end gap-2 px-3 py-3 sm:px-4">
+
+              {/* PLUS / ATTACHMENT BUTTON */}
+
+              <button
+                type="button"
+                disabled={
+                  busy ||
+                  attachments.length >= maxAttachments
+                }
+                aria-label="Add attachment"
+                aria-haspopup="menu"
+                aria-expanded={menuOpen}
+                onClick={() => setMenuOpen((open) => !open)}
+                className="
+                  flex size-10 shrink-0 items-center
+                  justify-center rounded-full
+                  text-neutral-600
+                  transition-all duration-200
+                  hover:bg-black/[0.07]
+                  active:scale-95
+                  disabled:cursor-not-allowed
+                  disabled:opacity-30
+                  dark:text-neutral-200
+                  dark:hover:bg-white/[0.09]
+                "
+              >
+                <Plus
+                  size={23}
+                  strokeWidth={1.9}
+                  className={`transition-transform duration-200 ${
+                    menuOpen ? "rotate-45" : ""
+                  }`}
+                />
+              </button>
+
+              {/* AUTO-EXPANDING TEXTAREA */}
+
+              <textarea
+                ref={textareaRef}
+                rows={1}
+                value={content}
+                disabled={busy}
+                onChange={(event) =>
+                  setContent(event.target.value)
+                }
+                onKeyDown={handleKeyDown}
+                placeholder={placeholder}
+                aria-label="Write a message"
+                className="
+                  max-h-[200px] min-h-[40px]
+                  min-w-0 flex-1
+                  resize-none overflow-y-hidden
+                  border-0 bg-transparent
+                  px-1 py-[9px]
+                  text-[15px] leading-[22px]
+                  text-neutral-900
+                  outline-none ring-0
+                  placeholder:text-neutral-500
+                  focus:border-0 focus:outline-none focus:ring-0
+                  disabled:cursor-not-allowed
+                  disabled:opacity-60
+                  dark:text-neutral-100
+                  dark:placeholder:text-neutral-400
+                "
+                style={{
+                  scrollbarWidth: "none",
+                  msOverflowStyle: "none",
+                }}
+              />
+
+              {/* SEND BUTTON */}
+
+              <button
+                type="button"
+                onClick={() => void handleSend()}
+                disabled={!canSend || busy}
+                aria-label="Send message"
+                title="Send message"
+                className="
+                  flex size-10 shrink-0 items-center
+                  justify-center rounded-full
+                  bg-neutral-900 text-white
+                  transition-all duration-200
+                  hover:scale-105 hover:bg-neutral-700
+                  active:scale-95
+                  disabled:cursor-not-allowed
+                  disabled:bg-neutral-300
+                  disabled:text-neutral-500
+                  disabled:hover:scale-100
+                  dark:bg-white dark:text-black
+                  dark:hover:bg-neutral-200
+                  dark:disabled:bg-white/[0.15]
+                  dark:disabled:text-neutral-500
+                "
+              >
+                {busy && (isSending || submitting) ? (
+                  <LoaderCircle
+                    size={19}
+                    className="animate-spin"
+                  />
+                ) : (
+                  <ArrowUp
+                    size={21}
+                    strokeWidth={2.5}
+                  />
+                )}
+              </button>
+
+            </div>
+          </div>
+
+          {/* =====================================
+              HIDDEN FILE INPUTS
+          ====================================== */}
+
+          <input
+            ref={imageInputRef}
+            type="file"
+            accept="image/*"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept=".pdf,application/pdf"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+          <input
+            ref={audioInputRef}
+            type="file"
+            accept="audio/*"
+            multiple
+            hidden
+            onChange={handleFilesSelected}
+          />
+
+        </div>
+
+        {/* KEYBOARD HINT */}
+
+        <p className="mt-2 text-center text-[11px] text-neutral-400 dark:text-neutral-500">
+          Enter to send · Shift + Enter for a new line
+        </p>
+
+      </div>
+    </div>
+  );
+}

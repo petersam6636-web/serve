@@ -153,28 +153,43 @@ export default function RegisterPage() {
   }
 
   return (
-    <main className="auth-page">
-      <section aria-labelledby="auth-title" className="auth-card">
-        <Link aria-label="ServeNext home" className="auth-brand" href="/">
-          <span className="auth-brand-icon"><MessageCircle size={21} /></span>
+    <main className="flex min-h-[100svh] flex-col items-center justify-center gap-[22px] bg-[#F8F7FC] px-5 pb-5 pt-9 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF] max-[480px]:justify-start max-[480px]:px-[14px] max-[480px]:pb-[18px] max-[480px]:pt-7">
+      <section
+        aria-labelledby="auth-title"
+        className="w-full max-w-[440px] rounded-3xl border border-[#E8E2F0] bg-white p-[38px] shadow-[0_24px_70px_rgba(34,20,66,0.08)] dark:border-[#302844] dark:bg-[#151225] dark:shadow-black/20 max-[480px]:mt-[6vh] max-[480px]:rounded-[20px] max-[480px]:px-[22px] max-[480px]:py-7"
+      >
+        <Link
+          aria-label="ServeNext home"
+          className="inline-flex items-center gap-2.5 text-[17px] font-bold tracking-[-0.035em] text-[#191329] no-underline dark:text-[#F5F3FF]"
+          href="/"
+        >
+          <span className="grid size-9 place-items-center rounded-xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#A78BFA]">
+            <MessageCircle size={21} />
+          </span>
           <span>ServeNext</span>
         </Link>
 
-        <div className="auth-heading">
-          <span className="auth-eyebrow">YOUR SPACE, YOUR PEOPLE</span>
-          <h1 id="auth-title">
+        <div className="mb-6 mt-[34px]">
+          <span className="text-[10px] font-bold tracking-[0.13em] text-[#7C3AED] dark:text-[#A78BFA]">
+            YOUR SPACE, YOUR PEOPLE
+          </span>
+          <h1 className="mb-[7px] mt-[9px] text-[clamp(26px,6vw,32px)] font-bold leading-[1.15] tracking-[-0.045em]" id="auth-title">
             {mode === "sign-in" ? "Welcome back" : "Create your account"}
           </h1>
-          <p>
+          <p className="text-sm leading-[1.6] text-[#706B80] dark:text-[#AAA3BB]">
             {mode === "sign-in"
               ? "Sign in to pick up where you left off."
               : "A few details and you’re ready to get started."}
           </p>
         </div>
 
-        <div className="auth-tabs">
+        <div className="grid grid-cols-2 gap-1 rounded-[13px] bg-[#F1EDFA] p-1 dark:bg-[#201A35]">
           <button
-            className={mode === "sign-in" ? "auth-tab is-active" : "auth-tab"}
+            className={`min-h-10 rounded-[10px] text-[13px] font-semibold transition-colors duration-150 ${
+              mode === "sign-in"
+                ? "bg-white text-[#191329] shadow-[0_1px_5px_rgba(28,17,51,0.1)] dark:bg-[#151225] dark:text-[#F5F3FF]"
+                : "bg-transparent text-[#706B80] hover:text-[#191329] dark:text-[#AAA3BB] dark:hover:text-[#F5F3FF]"
+            }`}
             onClick={() => {
               setMode("sign-in");
               setMessage("");
@@ -184,7 +199,11 @@ export default function RegisterPage() {
             Sign in
           </button>
           <button
-            className={mode === "sign-up" ? "auth-tab is-active" : "auth-tab"}
+            className={`min-h-10 rounded-[10px] text-[13px] font-semibold transition-colors duration-150 ${
+              mode === "sign-up"
+                ? "bg-white text-[#191329] shadow-[0_1px_5px_rgba(28,17,51,0.1)] dark:bg-[#151225] dark:text-[#F5F3FF]"
+                : "bg-transparent text-[#706B80] hover:text-[#191329] dark:text-[#AAA3BB] dark:hover:text-[#F5F3FF]"
+            }`}
             onClick={() => {
               setMode("sign-up");
               setMessage("");
@@ -195,15 +214,15 @@ export default function RegisterPage() {
           </button>
         </div>
 
-        <div className="auth-social">
+        <div className="mt-5 grid gap-[17px]">
           <button
-            className="auth-google-button"
+            className="flex min-h-12 w-full items-center justify-center gap-2.5 rounded-xl border border-[#E8E2F0] bg-white text-[13px] font-semibold text-[#191329] transition-colors duration-150 hover:border-[#7C3AED] hover:bg-[#F1EDFA] disabled:cursor-wait disabled:opacity-70 dark:border-[#302844] dark:bg-[#151225] dark:text-[#F5F3FF] dark:hover:border-[#A78BFA] dark:hover:bg-[#201A35]"
             disabled={loading}
             onClick={handleGoogleSignIn}
             type="button"
           >
             {googleLoading ? (
-              <span aria-hidden="true" className="auth-spinner" />
+              <span aria-hidden="true" className="size-[15px] animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-[spin_1.5s_linear_infinite]" />
             ) : (
               <svg aria-hidden="true" height="18" viewBox="0 0 48 48" width="18">
                 <path
@@ -226,30 +245,31 @@ export default function RegisterPage() {
             )}
             {googleLoading ? "Connecting to Google..." : "Continue with Google"}
           </button>
-          <div className="auth-divider">
+          <div className="flex items-center gap-3 text-[11px] text-[#706B80] dark:text-[#AAA3BB] before:h-px before:flex-1 before:bg-[#E8E2F0] before:content-[''] after:h-px after:flex-1 after:bg-[#E8E2F0] after:content-[''] dark:before:bg-[#302844] dark:after:bg-[#302844]">
             <span>or continue with email</span>
           </div>
         </div>
 
-        <form className="auth-form" onSubmit={handleSubmit}>
-
-          <label className="auth-field">
+        <form className="grid gap-[17px]" onSubmit={handleSubmit}>
+          <label className="grid gap-2 text-xs font-semibold text-[#191329] dark:text-[#F5F3FF]">
             <span>Email address</span>
             <input
               autoComplete="email"
               onChange={(event) => setEmail(event.target.value)}
               placeholder="you@example.com"
               required
+              className="min-h-12 w-full rounded-xl border border-[#E8E2F0] bg-white px-[14px] text-sm font-normal text-[#191329] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[#706B80]/75 focus:border-[#7C3AED] focus:ring-4 focus:ring-[#7C3AED]/15 dark:border-[#302844] dark:bg-[#151225] dark:text-[#F5F3FF] dark:placeholder:text-[#AAA3BB] dark:focus:border-[#A78BFA] dark:focus:ring-[#A78BFA]/15"
               type="email"
               value={email}
             />
           </label>
 
-          <label className="auth-field">
+          <label className="grid gap-2 text-xs font-semibold text-[#191329] dark:text-[#F5F3FF]">
             <span>Password</span>
-            <span className="auth-password-wrap">
+            <span className="relative block">
               <input
                 autoComplete={mode === "sign-in" ? "current-password" : "new-password"}
+                className="min-h-12 w-full rounded-xl border border-[#E8E2F0] bg-white py-0 pl-[14px] pr-12 text-sm font-normal text-[#191329] outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-[#706B80]/75 focus:border-[#7C3AED] focus:ring-4 focus:ring-[#7C3AED]/15 dark:border-[#302844] dark:bg-[#151225] dark:text-[#F5F3FF] dark:placeholder:text-[#AAA3BB] dark:focus:border-[#A78BFA] dark:focus:ring-[#A78BFA]/15"
                 minLength={8}
                 onChange={(event) => setPassword(event.target.value)}
                 placeholder="At least 8 characters"
@@ -259,7 +279,7 @@ export default function RegisterPage() {
               />
               <button
                 aria-label={showPassword ? "Hide password" : "Show password"}
-                className="auth-password-toggle"
+                className="absolute right-[9px] top-1/2 grid size-[34px] -translate-y-1/2 place-items-center rounded-lg bg-transparent text-[#706B80] transition-colors hover:bg-[#F1EDFA] hover:text-[#191329] dark:text-[#AAA3BB] dark:hover:bg-[#201A35] dark:hover:text-[#F5F3FF]"
                 onClick={() => setShowPassword((visible) => !visible)}
                 type="button"
               >
@@ -269,25 +289,35 @@ export default function RegisterPage() {
           </label>
 
           {mode === "sign-in" && (
-            <div className="auth-forgot-row">
-              <Link href="/forgetpassword">Forgot password?</Link>
+            <div className="-mt-1.5 flex justify-end">
+              <Link className="text-xs font-semibold text-[#7C3AED] hover:underline dark:text-[#A78BFA]" href="/forgetpassword">
+                Forgot password?
+              </Link>
             </div>
           )}
 
           {message && (
             <p
               aria-live="polite"
-              className={isError ? "auth-message is-error" : "auth-message"}
+              className={`m-0 rounded-[10px] border px-3 py-[11px] text-xs leading-5 ${
+                isError
+                  ? "border-red-200 bg-red-50 text-red-700 dark:border-red-900 dark:bg-[#321A29] dark:text-red-300"
+                  : "border-[#E8E2F0] bg-[#F1EDFA] text-[#191329] dark:border-[#302844] dark:bg-[#201A35] dark:text-[#F5F3FF]"
+              }`}
               role={isError ? "alert" : "status"}
             >
               {message}
             </p>
           )}
 
-          <button className="auth-submit" disabled={loading} type="submit">
+          <button
+            className="flex min-h-[50px] items-center justify-center gap-2 rounded-xl bg-[#7C3AED] text-sm font-bold text-white transition-[background-color,transform,opacity] duration-150 hover:-translate-y-px hover:bg-[#6D28D9] disabled:cursor-wait disabled:opacity-75 dark:bg-[#A78BFA] dark:text-[#1B1530] dark:hover:bg-[#8B5CF6]"
+            disabled={loading}
+            type="submit"
+          >
             {loading ? (
               <>
-                <span aria-hidden="true" className="auth-spinner" />
+                <span aria-hidden="true" className="size-[15px] animate-spin rounded-full border-2 border-current border-r-transparent motion-reduce:animate-[spin_1.5s_linear_infinite]" />
                 {mode === "sign-in" ? "Signing in..." : "Creating account..."}
               </>
             ) : (
@@ -299,343 +329,15 @@ export default function RegisterPage() {
           </button>
         </form>
 
-        <p className="auth-security">
+        <p className="mt-[23px] flex items-center justify-center gap-[7px] text-center text-[11px] text-[#706B80] dark:text-[#AAA3BB]">
           <LockKeyhole aria-hidden="true" size={15} />
           Your account is protected with secure authentication.
         </p>
       </section>
 
-      <p className="auth-footer">A little more connected, every day.</p>
-
-      <style jsx global>{`
-        :root {
-          --auth-primary: #7c3aed;
-          --auth-primary-hover: #6d28d9;
-          --auth-page: #f8f7fc;
-          --auth-surface: #ffffff;
-          --auth-soft: #f1edfa;
-          --auth-text: #191329;
-          --auth-muted: #706b80;
-          --auth-border: #e8e2f0;
-          --auth-danger: #b42335;
-          --auth-danger-soft: #fff1f2;
-        }
-        html[data-theme="dark"] {
-          --auth-primary: #a78bfa;
-          --auth-primary-hover: #c4b5fd;
-          --auth-page: #090714;
-          --auth-surface: #151225;
-          --auth-soft: #201a35;
-          --auth-text: #f5f3ff;
-          --auth-muted: #aaa3bb;
-          --auth-border: #302844;
-          --auth-danger: #fca5a5;
-          --auth-danger-soft: #321a29;
-        }
-        .auth-page {
-          min-height: 100svh;
-          display: flex;
-          flex-direction: column;
-          align-items: center;
-          justify-content: center;
-          gap: 22px;
-          padding: 36px 20px 20px;
-          background:
-            radial-gradient(ellipse at 50% 0%, color-mix(in srgb, var(--auth-primary) 12%, transparent), transparent 52%),
-            var(--auth-page);
-          color: var(--auth-text);
-          font-family: inherit;
-        }
-        .auth-card {
-          width: min(100%, 440px);
-          padding: 38px;
-          border: 1px solid var(--auth-border);
-          border-radius: 24px;
-          background: var(--auth-surface);
-          box-shadow: 0 24px 70px rgb(34 20 66 / 8%);
-        }
-        html[data-theme="dark"] .auth-card {
-          box-shadow: 0 24px 70px rgb(0 0 0 / 22%);
-        }
-        .auth-brand {
-          display: inline-flex;
-          align-items: center;
-          gap: 10px;
-          color: var(--auth-text);
-          font-size: 17px;
-          font-weight: 750;
-          letter-spacing: -0.035em;
-          text-decoration: none;
-        }
-        .auth-brand-icon {
-          display: grid;
-          width: 36px;
-          height: 36px;
-          place-items: center;
-          border-radius: 12px;
-          background: var(--auth-soft);
-          color: var(--auth-primary);
-        }
-        .auth-heading {
-          margin: 34px 0 24px;
-        }
-        .auth-eyebrow {
-          color: var(--auth-primary);
-          font-size: 10px;
-          font-weight: 750;
-          letter-spacing: 0.13em;
-        }
-        .auth-heading h1 {
-          margin: 9px 0 7px;
-          font-size: clamp(26px, 6vw, 32px);
-          font-weight: 730;
-          letter-spacing: -0.045em;
-          line-height: 1.15;
-        }
-        .auth-heading p {
-          margin: 0;
-          color: var(--auth-muted);
-          font-size: 14px;
-          line-height: 1.6;
-        }
-        .auth-tabs {
-          display: grid;
-          grid-template-columns: 1fr 1fr;
-          gap: 4px;
-          padding: 4px;
-          border-radius: 13px;
-          background: var(--auth-soft);
-        }
-        .auth-tab {
-          min-height: 40px;
-          border: 0;
-          border-radius: 10px;
-          background: transparent;
-          color: var(--auth-muted);
-          cursor: pointer;
-          font: inherit;
-          font-size: 13px;
-          font-weight: 650;
-          transition: background 150ms ease, color 150ms ease, box-shadow 150ms ease;
-        }
-        .auth-tab.is-active {
-          background: var(--auth-surface);
-          color: var(--auth-text);
-          box-shadow: 0 1px 5px rgb(28 17 51 / 10%);
-        }
-        .auth-social {
-          display: grid;
-          gap: 17px;
-          margin-top: 20px;
-        }
-        .auth-google-button {
-          display: flex;
-          width: 100%;
-          min-height: 48px;
-          align-items: center;
-          justify-content: center;
-          gap: 10px;
-          border: 1px solid var(--auth-border);
-          border-radius: 12px;
-          background: var(--auth-surface);
-          color: var(--auth-text);
-          cursor: pointer;
-          font: inherit;
-          font-size: 13px;
-          font-weight: 650;
-          transition: background 150ms ease, border-color 150ms ease, opacity 150ms ease;
-        }
-        .auth-google-button:not(:disabled):hover {
-          border-color: var(--auth-primary);
-          background: var(--auth-soft);
-        }
-        .auth-google-button:disabled {
-          cursor: wait;
-          opacity: 0.7;
-        }
-        .auth-divider {
-          display: flex;
-          align-items: center;
-          gap: 12px;
-          color: var(--auth-muted);
-          font-size: 11px;
-        }
-        .auth-divider::before,
-        .auth-divider::after {
-          height: 1px;
-          flex: 1;
-          background: var(--auth-border);
-          content: "";
-        }
-        .auth-form {
-          display: grid;
-          gap: 17px;
-          margin-top: 0;
-        }
-        .auth-field {
-          display: grid;
-          gap: 8px;
-          color: var(--auth-text);
-          font-size: 12px;
-          font-weight: 650;
-        }
-        .auth-field input {
-          width: 100%;
-          min-height: 48px;
-          box-sizing: border-box;
-          border: 1px solid var(--auth-border);
-          border-radius: 12px;
-          outline: 0;
-          background: var(--auth-surface);
-          color: var(--auth-text);
-          padding: 0 14px;
-          font: inherit;
-          font-size: 14px;
-          font-weight: 450;
-          transition: border-color 150ms ease, box-shadow 150ms ease;
-        }
-        .auth-field input::placeholder {
-          color: var(--auth-muted);
-          opacity: 0.75;
-        }
-        .auth-field input:focus {
-          border-color: var(--auth-primary);
-          box-shadow: 0 0 0 3px color-mix(in srgb, var(--auth-primary) 18%, transparent);
-        }
-        .auth-password-wrap {
-          position: relative;
-          display: block;
-        }
-        .auth-password-wrap input {
-          padding-right: 48px;
-        }
-        .auth-password-toggle {
-          position: absolute;
-          top: 50%;
-          right: 9px;
-          display: grid;
-          width: 34px;
-          height: 34px;
-          place-items: center;
-          transform: translateY(-50%);
-          border: 0;
-          border-radius: 8px;
-          background: transparent;
-          color: var(--auth-muted);
-          cursor: pointer;
-        }
-        .auth-password-toggle:hover {
-          background: var(--auth-soft);
-          color: var(--auth-text);
-        }
-        .auth-forgot-row {
-          display: flex;
-          justify-content: flex-end;
-          margin-top: -6px;
-        }
-        .auth-forgot-row a,
-        .auth-back-link {
-          color: var(--auth-primary);
-          font-size: 12px;
-          font-weight: 650;
-          text-decoration: none;
-        }
-        .auth-forgot-row a:hover,
-        .auth-back-link:hover {
-          text-decoration: underline;
-        }
-        .auth-message {
-          margin: 0;
-          border: 1px solid var(--auth-border);
-          border-radius: 10px;
-          background: var(--auth-soft);
-          color: var(--auth-text);
-          padding: 11px 12px;
-          font-size: 12px;
-          line-height: 1.5;
-        }
-        .auth-message.is-error {
-          border-color: color-mix(in srgb, var(--auth-danger) 30%, var(--auth-border));
-          background: var(--auth-danger-soft);
-          color: var(--auth-danger);
-        }
-        .auth-submit {
-          display: flex;
-          min-height: 50px;
-          align-items: center;
-          justify-content: center;
-          gap: 9px;
-          border: 0;
-          border-radius: 12px;
-          background: var(--auth-primary);
-          color: #fff;
-          cursor: pointer;
-          font: inherit;
-          font-size: 14px;
-          font-weight: 700;
-          transition: background 150ms ease, transform 150ms ease, opacity 150ms ease;
-        }
-        html[data-theme="dark"] .auth-submit {
-          color: #1b1530;
-        }
-        .auth-submit:not(:disabled):hover {
-          background: var(--auth-primary-hover);
-          transform: translateY(-1px);
-        }
-        .auth-submit:disabled {
-          cursor: wait;
-          opacity: 0.75;
-        }
-        .auth-spinner {
-          width: 15px;
-          height: 15px;
-          border: 2px solid currentColor;
-          border-right-color: transparent;
-          border-radius: 50%;
-          animation: auth-spin 700ms linear infinite;
-        }
-        @keyframes auth-spin {
-          to { transform: rotate(360deg); }
-        }
-        .auth-security {
-          display: flex;
-          align-items: center;
-          justify-content: center;
-          gap: 7px;
-          margin: 23px 0 0;
-          color: var(--auth-muted);
-          font-size: 11px;
-          text-align: center;
-        }
-        .auth-footer {
-          margin: 0;
-          color: var(--auth-muted);
-          font-size: 12px;
-        }
-        .auth-back-link {
-          display: inline-block;
-          margin-top: 18px;
-        }
-        @media (max-width: 480px) {
-          .auth-page {
-            justify-content: flex-start;
-            padding: 28px 14px 18px;
-          }
-          .auth-card {
-            margin-top: 6vh;
-            padding: 28px 22px;
-            border-radius: 20px;
-          }
-        }
-        @media (prefers-reduced-motion: reduce) {
-          .auth-tab, .auth-field input, .auth-submit, .auth-google-button {
-            transition: none;
-          }
-          .auth-spinner {
-            animation-duration: 1.5s;
-          }
-        }
-      `}</style>
+      <p className="m-0 text-xs text-[#706B80] dark:text-[#AAA3BB]">
+        A little more connected, every day.
+      </p>
     </main>
   );
 }

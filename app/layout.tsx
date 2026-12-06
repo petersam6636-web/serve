@@ -13,7 +13,11 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" suppressHydrationWarning>
+    <html
+      className="scheme-light dark:scheme-dark"
+      lang="en"
+      suppressHydrationWarning
+    >
       <head>
         <script
           dangerouslySetInnerHTML={{
@@ -22,7 +26,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           }}
         />
       </head>
-      <body className="min-h-full">
+      <body className="min-h-full bg-[#F8F7FC] font-sans text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]">
         <ContextFile>{children}</ContextFile>
       </body>
     </html>

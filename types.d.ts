@@ -327,3 +327,26 @@ export type UserLinkUpdate = TablesUpdate<"links">;
 export type UserPresenceUpdate = TablesUpdate<"user_presence">;
 export type AdminMessageUpdate = TablesUpdate<"admin_message">;
 export type AdminMessageUserUpdate = TablesUpdate<"admin_message_users">;
+ 
+export interface ConversationMember {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  created_at: string;
+}
+
+export interface Message {
+  id: string;
+  conversation_id: string;
+  sender_id: string;
+  content: string | null;
+  attachments: unknown[];
+  is_read: boolean;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface GetConversationResponse {
+  conversation_id: string;
+  messages: Message[];
+}
