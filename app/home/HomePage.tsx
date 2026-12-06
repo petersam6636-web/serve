@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  useCallback,
   useEffect,
   useMemo,
   useState,
@@ -17,6 +18,7 @@ import {
   getConversation,
   getGroupConversation,
   getMessageAttachments,
+  getRecentConversationSummaries,
   getUserGroups,
   getUnreadConversationSummaries,
   hydrateRealtimeMessage,
@@ -47,6 +49,44 @@ const DEFAULT_PREFERENCES: ChatPreferences = {
   readReceipts: true,
   showOnlineStatus: true,
 };
+
+interface ChatActivity {
+  lastMessageAt: string;
+  preview: string;
+}
+
+function toChatActivity(message: Message): ChatActivity {
+  return {
+    lastMessageAt: message.created_at,
+    preview:
+      message.content?.trim() ||
+      (message.attachments.length > 0 ? "Photo or attachment" : "New message"),
+  };
+}
+
+function latestActivity(
+  first?: ChatActivity,
+  second?: ChatActivity
+): ChatActivity | undefined {
+  if (!first) return second;
+  if (!second) return first;
+  return new Date(second.lastMessageAt).getTime() >
+    new Date(first.lastMessageAt).getTime()
+    ? second
+    : first;
+}
+
+function mostRecentMessage(messages: Message[]): Message | undefined {
+  return messages.reduce<Message | undefined>(
+    (latest, message) =>
+      !latest ||
+      new Date(message.created_at).getTime() >
+        new Date(latest.created_at).getTime()
+        ? message
+        : latest,
+    undefined
+  );
+}
 
 function toChatMessage(
   message: Message,
@@ -102,37 +142,58 @@ export default function HomePage({
   const [unreadError, setUnreadError] = useState<string | null>(null);
   const [groups, setGroups] = useState<ChatListItem[]>([]);
   const [groupsError, setGroupsError] = useState<string | null>(null);
+  const [activityError, setActivityError] = useState<string | null>(null);
+  const [chatActivity, setChatActivity] = useState<
+    Record<string, ChatActivity>
+  >({});
 
   const chats: ChatListItem[] = useMemo(
-    () =>
-      [
-        ...members.map((member) => ({
+    () => {
+      const memberChats = members.map((member) => {
+        const unread = unreadSummaries[member.user_id];
+        const activity = latestActivity(
+          chatActivity[member.user_id],
+          unread
+            ? {
+                lastMessageAt: unread.lastMessageAt,
+                preview: unread.preview,
+              }
+            : undefined
+        );
+
+        return {
           id: member.user_id,
           title: member.full_name.trim() || member.email,
           subtitle: member.email,
           kind: "member" as const,
           preview:
-            unreadSummaries[member.user_id]?.preview ??
+            activity?.preview ??
             member.email ??
             member.phone_number ??
             "Linked member",
-          unreadCount: unreadSummaries[member.user_id]?.unreadCount ?? 0,
-          lastMessageAt: unreadSummaries[member.user_id]?.lastMessageAt ?? null,
-        })),
-        ...groups,
-      ].sort((left, right) => {
-        const unreadDifference =
-          (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
-        if (unreadDifference !== 0) return unreadDifference;
-        if (left.unreadCount && right.unreadCount) {
-          return (
-            new Date(right.lastMessageAt ?? 0).getTime() -
-            new Date(left.lastMessageAt ?? 0).getTime()
-          );
-        }
-        return 0;
-      }),
-    [members, groups, unreadSummaries]
+          unreadCount: unread?.unreadCount ?? 0,
+          lastMessageAt: activity?.lastMessageAt ?? null,
+        };
+      });
+
+      const groupChats = groups.map((group) => {
+        const activity = chatActivity[group.id];
+        return {
+          ...group,
+          preview: activity?.preview ?? group.preview,
+          lastMessageAt: activity?.lastMessageAt ?? group.lastMessageAt,
+        };
+      });
+
+      return [...memberChats, ...groupChats].sort((left, right) => {
+        const activityDifference =
+          new Date(right.lastMessageAt ?? 0).getTime() -
+          new Date(left.lastMessageAt ?? 0).getTime();
+        if (activityDifference !== 0) return activityDifference;
+        return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
+      });
+    },
+    [members, groups, unreadSummaries, chatActivity]
   );
   const isLoadingChats = false;
   const chatsError = membersError;
@@ -180,6 +241,36 @@ export default function HomePage({
         console.error("Failed to load unread message counts:", error);
         if (active) {
           setUnreadError(
+            error instanceof Error ? error.message : String(error)
+          );
+        }
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId]);
+
+  useEffect(() => {
+    let active = true;
+
+    void getRecentConversationSummaries(authenticatedUserId)
+      .then((summaries) => {
+        if (!active) return;
+        setChatActivity((current) => {
+          const next = { ...current };
+          for (const [chatId, summary] of Object.entries(summaries)) {
+            const latest = latestActivity(current[chatId], summary);
+            if (latest) next[chatId] = latest;
+          }
+          return next;
+        });
+        setActivityError(null);
+      })
+      .catch((error: unknown) => {
+        console.error("Failed to load recent conversation activity:", error);
+        if (active) {
+          setActivityError(
             error instanceof Error ? error.message : String(error)
           );
         }
@@ -273,6 +364,41 @@ export default function HomePage({
     chats.find((chat) => chat.id === selectedChatId) ??
     null;
 
+  const updateChatActivity = useCallback(
+    (chatId: string, message: Message | undefined) => {
+      setChatActivity((current) => {
+        if (!message) {
+          if (!current[chatId]) return current;
+          const next = { ...current };
+          delete next[chatId];
+          return next;
+        }
+
+        const activity = toChatActivity(message);
+        const latest = latestActivity(current[chatId], activity);
+        return latest
+          ? { ...current, [chatId]: latest }
+          : current;
+      });
+    },
+    []
+  );
+
+  const replaceChatActivity = useCallback(
+    (chatId: string, message: Message | undefined) => {
+      setChatActivity((current) => {
+        const next = { ...current };
+        if (message) {
+          next[chatId] = toChatActivity(message);
+        } else {
+          delete next[chatId];
+        }
+        return next;
+      });
+    },
+    []
+  );
+
   useEffect(() => {
     let active = true;
 
@@ -319,6 +445,10 @@ export default function HomePage({
               new Date(right.created_at).getTime()
           )
         );
+        updateChatActivity(
+          selectedChatId,
+          mostRecentMessage(conversation.messages)
+        );
         void getUnreadConversationSummaries(authenticatedUserId)
           .then((summaries) => {
             if (active) {
@@ -352,7 +482,12 @@ export default function HomePage({
     return () => {
       active = false;
     };
-  }, [authenticatedUserId, selectedChatId, selectedChat?.kind]);
+  }, [
+    authenticatedUserId,
+    selectedChatId,
+    selectedChat?.kind,
+    updateChatActivity,
+  ]);
 
   useEffect(() => {
     if (!conversationId || !selectedChatId) return;
@@ -376,6 +511,9 @@ export default function HomePage({
               if (!active) return;
               const visibleMessage = toChatMessage(message, authenticatedUserId);
               if (!visibleMessage) return;
+              if (selectedChatId) {
+                updateChatActivity(selectedChatId, message);
+              }
 
               setMessages((current) => {
                 if (current.some((item) => item.id === message.id)) {
@@ -420,7 +558,12 @@ export default function HomePage({
       active = false;
       void supabase.removeChannel(channel);
     };
-  }, [authenticatedUserId, conversationId, selectedChatId]);
+  }, [
+    authenticatedUserId,
+    conversationId,
+    selectedChatId,
+    updateChatActivity,
+  ]);
 
   // ==========================================
   // OPEN CONVERSATION
@@ -443,11 +586,12 @@ export default function HomePage({
       throw new Error("The conversation is still loading. Please try again.");
     }
 
-    await sendConversationMessage(
+    const sentMessage = await sendConversationMessage(
       conversationId,
       authenticatedUserId,
       payload
     );
+    updateChatActivity(recipientUserId, sentMessage);
 
     const conversation =
       selectedChat?.kind === "group"
@@ -462,6 +606,10 @@ export default function HomePage({
           new Date(left.created_at).getTime() -
           new Date(right.created_at).getTime()
       )
+    );
+    updateChatActivity(
+      recipientUserId,
+      mostRecentMessage(conversation.messages)
     );
   };
 
@@ -514,6 +662,10 @@ export default function HomePage({
           new Date(left.created_at).getTime() -
           new Date(right.created_at).getTime()
       )
+    );
+    replaceChatActivity(
+      chatId,
+      mostRecentMessage(conversation.messages)
     );
     try {
       const summaries = await getUnreadConversationSummaries(authenticatedUserId);
@@ -635,6 +787,7 @@ export default function HomePage({
             error={chatsError}
             unreadError={unreadError}
             groupsError={groupsError}
+            activityError={activityError}
             onSelectChat={handleSelectChat}
             onOpenSettings={handleOpenSettings}
             onNewGroup={() => setActiveView("create-group")}

@@ -35,6 +35,8 @@ interface LeftPanelProps {
 
   groupsError?: string | null;
 
+  activityError?: string | null;
+
   onSelectChat: (chatId: string) => void;
 
   onOpenSettings: () => void;
@@ -130,6 +132,7 @@ export default function LeftPanel({
   error,
   unreadError,
   groupsError,
+  activityError,
   onSelectChat,
   onOpenSettings,
   onNewChat,
@@ -515,6 +518,14 @@ export default function LeftPanel({
                 className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
               >
                 Could not load groups: {groupsError}
+              </p>
+            )}
+            {activityError && (
+              <p
+                role="alert"
+                className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+              >
+                Could not sort recent chats: {activityError}
               </p>
             )}
             <div className="space-y-1">

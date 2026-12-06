@@ -232,6 +232,133 @@ export interface GroupConversation {
   members_count: number;
 }
 
+export interface RecentConversationSummary {
+  lastMessageAt: string;
+  preview: string;
+}
+
+export async function getRecentConversationSummaries(
+  userId: string
+): Promise<Record<string, RecentConversationSummary>> {
+  const { data: userMemberships, error: userMembershipsError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .select("conversation_id")
+    .eq("user_id", userId);
+
+  if (userMembershipsError) {
+    console.error("Could not load conversation memberships:", userMembershipsError);
+    throw new Error(formatSupabaseError(userMembershipsError));
+  }
+
+  const conversationIds = [
+    ...new Set(
+      (userMemberships ?? []).map((membership) => membership.conversation_id)
+    ),
+  ];
+  if (conversationIds.length === 0) return {};
+
+  const { data: participants, error: participantsError } = await supabase
+    .from(TABLES.CONVERSATION_MEMBERS)
+    .select("conversation_id, user_id")
+    .in("conversation_id", conversationIds);
+
+  if (participantsError) {
+    console.error("Could not map conversations to chat members:", participantsError);
+    throw new Error(formatSupabaseError(participantsError));
+  }
+
+  const { data: groups, error: groupsError } = await supabase
+    .from(TABLES.CONVERSATION_GROUPS)
+    .select("conversation_id")
+    .in("conversation_id", conversationIds);
+
+  if (groupsError) {
+    console.error("Could not identify group conversations:", groupsError);
+    throw new Error(formatSupabaseError(groupsError));
+  }
+
+  const groupConversationIds = new Set(
+    (groups ?? []).map((group) => group.conversation_id)
+  );
+  const participantsByConversation = new Map<string, Set<string>>();
+
+  for (const participant of participants ?? []) {
+    const conversationParticipants =
+      participantsByConversation.get(participant.conversation_id) ??
+      new Set<string>();
+    conversationParticipants.add(participant.user_id);
+    participantsByConversation.set(
+      participant.conversation_id,
+      conversationParticipants
+    );
+  }
+
+  const chatIdByConversation = new Map<string, string>();
+  for (const conversationId of conversationIds) {
+    if (groupConversationIds.has(conversationId)) {
+      chatIdByConversation.set(conversationId, conversationId);
+      continue;
+    }
+
+    const otherMembers = [
+      ...(participantsByConversation.get(conversationId) ?? []),
+    ].filter((participantId) => participantId !== userId);
+    if (otherMembers.length === 1) {
+      chatIdByConversation.set(conversationId, otherMembers[0]);
+    }
+  }
+
+  const { data: recentMessages, error: recentMessagesError } = await supabase
+    .from(TABLES.CONVERSATIONS)
+    .select(
+      "conversation_id, sender_id, content, attachments, created_at, user_delete, link_delete"
+    )
+    .in("conversation_id", conversationIds)
+    .order("created_at", { ascending: false })
+    .limit(1000);
+
+  if (recentMessagesError) {
+    console.error("Could not load recent conversation activity:", recentMessagesError);
+    throw new Error(formatSupabaseError(recentMessagesError));
+  }
+
+  const summaries: Record<string, RecentConversationSummary> = {};
+  const seenConversationIds = new Set<string>();
+
+  for (const message of recentMessages ?? []) {
+    const messageConversationId = message.conversation_id;
+    if (
+      !messageConversationId ||
+      !message.sender_id ||
+      seenConversationIds.has(messageConversationId)
+    ) {
+      continue;
+    }
+
+    const isHidden =
+      message.sender_id === userId
+        ? message.user_delete
+        : message.link_delete;
+    if (isHidden) continue;
+
+    const chatId = chatIdByConversation.get(messageConversationId);
+    if (!chatId) continue;
+    seenConversationIds.add(messageConversationId);
+
+    const attachments = Array.isArray(message.attachments)
+      ? message.attachments
+      : [];
+    summaries[chatId] = {
+      lastMessageAt: message.created_at,
+      preview:
+        message.content?.trim() ||
+        (attachments.length > 0 ? "Photo or attachment" : "New message"),
+    };
+  }
+
+  return summaries;
+}
+
 export async function getUserGroups(userId: string): Promise<GroupConversation[]> {
   const { data: memberships, error: membershipError } = await supabase
     .from(TABLES.CONVERSATION_MEMBERS)
