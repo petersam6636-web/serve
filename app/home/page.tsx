@@ -2,29 +2,37 @@ import { Suspense } from "react";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
-import type { MemberProfile } from "@/types";
+import type { Member } from "@/types";
 import ChatHomePage from "./HomePage";
 import type { ChatTheme, ChatUser } from "./chat.types";
 
-function isMemberProfile(value: unknown): value is MemberProfile {
+function isMember(value: unknown): value is Member {
   if (typeof value !== "object" || value === null) return false;
 
   return (
+    "id" in value &&
+    typeof value.id === "string" &&
     "user_id" in value &&
     typeof value.user_id === "string" &&
+    "email" in value &&
+    typeof value.email === "string" &&
+    "phone_number" in value &&
+    (typeof value.phone_number === "string" || value.phone_number === null) &&
     "full_name" in value &&
     typeof value.full_name === "string" &&
-    "email" in value &&
-    typeof value.email === "string"
+    "created_at" in value &&
+    typeof value.created_at === "string" &&
+    "updated_at" in value &&
+    typeof value.updated_at === "string"
   );
 }
 
-function parseMemberProfiles(data: unknown): MemberProfile[] {
+function parseMembers(data: unknown): Member[] {
   if (!Array.isArray(data)) {
     throw new Error("The getMembers RPC returned an invalid response.");
   }
 
-  const members = data.filter(isMemberProfile);
+  const members = data.filter(isMember);
   if (members.length !== data.length) {
     throw new Error("The getMembers RPC returned invalid member data.");
   }
@@ -84,17 +92,17 @@ async function AuthenticatedHome() {
 
   if (error || !user) redirect("/");
 
-  let members: MemberProfile[] = [];
+  let members: Member[] = [];
   let membersError: string | null = null;
 
-  const getMembers = async (userId: string): Promise<MemberProfile[]> => {
+  const getMembers = async (userId: string): Promise<Member[]> => {
     try {
       const { data, error: queryError } = await supabase.rpc("getMembers", {
         p_user_id: userId,
       });
 
       if (queryError) throw queryError;
-      return parseMemberProfiles(data ?? []);
+      return parseMembers(data ?? []);
     } catch (rpcError) {
       console.error(
         "Failed to load members with getMembers; trying links and profiles:",
@@ -117,7 +125,7 @@ async function AuthenticatedHome() {
 
     const { data: profileData, error: profilesError } = await supabase
       .from("profiles")
-      .select("user_id, email, full_name")
+      .select("id, user_id, email, phone_number, full_name, created_at, updated_at")
       .in("user_id", linkedUserIds);
 
     if (profilesError) {
@@ -125,7 +133,7 @@ async function AuthenticatedHome() {
       throw profilesError;
     }
 
-    return parseMemberProfiles(profileData ?? []);
+    return parseMembers(profileData ?? []);
   };
 
   try {

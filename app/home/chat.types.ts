@@ -1,4 +1,4 @@
-import type { MemberProfile } from "@/types";
+import type { Member } from "@/types";
 
 export type ChatTheme = "light" | "dark";
 export type ChatView = "conversation" | "settings";
@@ -43,7 +43,7 @@ export interface ChatPreferences {
 export interface HomePageProps {
   authenticatedUserId: string;
   currentUser: ChatUser;
-  members: MemberProfile[];
+  members: Member[];
   membersError: string | null;
   initialTheme: ChatTheme;
 }

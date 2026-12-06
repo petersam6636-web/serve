@@ -29,7 +29,7 @@ type Table<Row, Insert, Update> = {
   Update: Update;
 };
 
-type ProfileRow = {
+export interface Member {
   id: string;
   user_id: string;
   email: string;
@@ -37,7 +37,11 @@ type ProfileRow = {
   full_name: string;
   created_at: string;
   updated_at: string;
-};
+}
+
+export type GetMembersResponse = Member[];
+
+type ProfileRow = Member;
 
 export type MemberProfile = Pick<
   ProfileRow,
@@ -260,7 +264,7 @@ export type Database = {
         Args: {
           p_user_id: string;
         };
-        Returns: MemberProfile[];
+        Returns: GetMembersResponse;
       };
     };
     Enums: Record<string, never>;
