@@ -11,6 +11,7 @@ import { useRouter } from "next/navigation";
 import useApp from "@/lib/useApp";
 import { supabase } from "@/lib/supabase-client.js";
 import { playReceivedSound, unlockSound } from "@/components/PlaySound";
+import { usePresence } from "@/hooks/usePresence";
 import {
   getThemeSnapshot,
   subscribeToTheme,
@@ -152,6 +153,18 @@ export default function HomePage({
   const [selectedChatId, setSelectedChatId] = useState<string | null>(null);
   const [showDeleteHint, setShowDeleteHint] = useState(false);
   const deleteHintTimer = useRef<number | null>(null);
+  const [preferences, setPreferences] =
+    useState<ChatPreferences>(DEFAULT_PREFERENCES);
+  const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const memberUserIds = useMemo(
+    () => members.map((member) => member.user_id),
+    [members]
+  );
+  const presence = usePresence(
+    authenticatedUserId,
+    memberUserIds,
+    preferencesLoaded && preferences.showOnlineStatus
+  );
 
   const chats: ChatListItem[] = useMemo(
     () => {
@@ -180,6 +193,8 @@ export default function HomePage({
           unreadCount:
             unread?.unreadCount ?? 0,
           lastMessageAt: activity?.lastMessageAt ?? null,
+          isOnline: presence.onlineUserIds.has(member.user_id),
+          lastSeenAt: presence.lastSeenByUserId[member.user_id] ?? null,
         };
       });
 
@@ -206,7 +221,14 @@ export default function HomePage({
         return (right.unreadCount ?? 0) - (left.unreadCount ?? 0);
       });
     },
-    [members, groups, unreadSummaries, chatActivity]
+    [
+      members,
+      groups,
+      unreadSummaries,
+      chatActivity,
+      presence.onlineUserIds,
+      presence.lastSeenByUserId,
+    ]
   );
   const isLoadingChats = false;
   const chatsError = membersError;
@@ -220,8 +242,6 @@ export default function HomePage({
 
   const [theme, setTheme] = useState<ChatTheme>(initialTheme);
 
-  const [preferences, setPreferences] =
-    useState<ChatPreferences>(DEFAULT_PREFERENCES);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState<string | null>(null);
   const [conversationId, setConversationId] = useState<string | null>(null);
@@ -479,6 +499,8 @@ export default function HomePage({
     } catch {
       // Keep the default settings if stored preferences
       // cannot be read.
+    } finally {
+      setPreferencesLoaded(true);
     }
   }, []);
 
@@ -998,6 +1020,10 @@ export default function HomePage({
             theme={theme}
             preferences={preferences}
             showDeleteHint={showDeleteHint}
+            presenceLoading={presence.isLoading}
+            presenceError={presence.error}
+            ownPresenceError={presence.ownStatusError}
+            presenceNow={presence.now}
             onBack={handleBack}
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}

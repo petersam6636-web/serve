@@ -20,6 +20,7 @@ export interface ChatListItem {
   preview?: string | null;
   unreadCount?: number;
   isOnline?: boolean;
+  lastSeenAt?: string | null;
   membersCount?: number;
 }
 

@@ -57,14 +57,14 @@ async function playTone(
   oscillator.stop(context.currentTime + duration);
 }
 
-// Sound when your message is successfully sent
+// Sound when your message is successfully sent (3x volume)
 export async function playSentSound(): Promise<void> {
-  await playTone(880, 0.09, 0.07);
+  await playTone(880, 0.09, 0.21);
 }
 
-// Sound when another user sends you a message
+// Sound when another user sends you a message (3x volume)
 export async function playReceivedSound(): Promise<void> {
-  await playTone(660, 0.12, 0.09);
+  await playTone(660, 0.12, 0.27);
   await new Promise((resolve) => setTimeout(resolve, 100));
-  await playTone(880, 0.14, 0.09);
+  await playTone(880, 0.14, 0.27);
 }

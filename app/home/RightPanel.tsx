@@ -58,6 +58,14 @@ interface RightPanelProps {
 
   showDeleteHint?: boolean;
 
+  presenceLoading: boolean;
+
+  presenceError: string | null;
+
+  ownPresenceError: string | null;
+
+  presenceNow: number;
+
   isLoadingMessages?: boolean;
 
   messagesError?: string | null;
@@ -131,33 +139,74 @@ function formatMessageTime(value: string): string {
   });
 }
 
+function formatLastSeen(value: string | null | undefined, now: number): string {
+  if (!value) return "Last seen unavailable";
+
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "Last seen unavailable";
+
+  const elapsed = Math.max(0, now - date.getTime());
+  if (elapsed < 60_000) return "Last seen just now";
+  if (elapsed < 60 * 60_000) {
+    return `Last seen ${Math.floor(elapsed / 60_000)} min ago`;
+  }
+
+  const time = date.toLocaleTimeString("en-GH", {
+    hour: "numeric",
+    minute: "2-digit",
+  });
+  const today = new Date(now);
+  if (date.toDateString() === today.toDateString()) {
+    return `Last seen today at ${time}`;
+  }
+
+  const yesterday = new Date(now);
+  yesterday.setDate(yesterday.getDate() - 1);
+  if (date.toDateString() === yesterday.toDateString()) {
+    return `Last seen yesterday at ${time}`;
+  }
+
+  return `Last seen ${date.toLocaleDateString("en-GH", {
+    day: "numeric",
+    month: "short",
+    year: date.getFullYear() === today.getFullYear() ? undefined : "numeric",
+  })} at ${time}`;
+}
+
 function Avatar({
   name,
   url,
   size = "normal",
+  online = false,
 }: {
   name: string;
   url?: string | null;
   size?: "normal" | "large";
+  online?: boolean;
 }) {
   return (
-    <div
-      className={`flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-emerald-100 font-bold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 ${
-        size === "large"
-          ? "h-16 w-16 text-lg"
-          : "h-11 w-11 text-sm"
-      }`}
-      style={
-        url
-          ? {
-              backgroundImage: `url("${url}")`,
-              backgroundSize: "cover",
-              backgroundPosition: "center",
-            }
-          : undefined
-      }
-    >
-      {!url && getInitials(name)}
+    <div className="relative shrink-0">
+      <div
+        className={`flex items-center justify-center overflow-hidden rounded-full bg-emerald-100 font-bold text-emerald-800 dark:bg-emerald-900 dark:text-emerald-200 ${
+          size === "large"
+            ? "h-16 w-16 text-lg"
+            : "h-11 w-11 text-sm"
+        }`}
+        style={
+          url
+            ? {
+                backgroundImage: `url("${url}")`,
+                backgroundSize: "cover",
+                backgroundPosition: "center",
+              }
+            : undefined
+        }
+      >
+        {!url && getInitials(name)}
+      </div>
+      {online && (
+        <span className="absolute bottom-0 right-0 size-3 rounded-full border-2 border-white bg-emerald-500 dark:border-[#151225]" />
+      )}
     </div>
   );
 }
@@ -240,6 +289,10 @@ export default function RightPanel({
   theme,
   preferences,
   showDeleteHint = false,
+  presenceLoading,
+  presenceError,
+  ownPresenceError,
+  presenceNow,
   isLoadingMessages = false,
   messagesError,
   isConversationReady = false,
@@ -858,6 +911,14 @@ export default function RightPanel({
                   }
                   isDark={isDark}
                 />
+                {ownPresenceError && (
+                  <p
+                    role="alert"
+                    className="py-3 text-xs text-red-600 dark:text-red-300"
+                  >
+                    {ownPresenceError}
+                  </p>
+                )}
               </div>
             </section>
 
@@ -1343,6 +1404,7 @@ export default function RightPanel({
         <Avatar
           name={chat.title}
           url={chat.avatarUrl}
+          online={chat.kind === "member" && chat.isOnline}
         />
 
         <div className="min-w-0 flex-1">
@@ -1351,21 +1413,34 @@ export default function RightPanel({
           </h2>
 
           <div className="mt-1 flex items-center gap-2">
-            <span
-              className={`h-1.5 w-1.5 rounded-full ${
-                chat.isOnline
-                  ? "bg-emerald-500"
-                  : "bg-slate-400"
-              }`}
-            />
+            {chat.kind !== "group" && (
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  chat.kind === "member" && chat.isOnline
+                    ? "bg-emerald-500"
+                    : "bg-slate-400"
+                }`}
+              />
+            )}
 
-            <p className={`truncate text-xs ${subtleText}`}>
+            <p
+              className={`truncate text-xs ${subtleText}`}
+              role={chat.kind === "member" ? "status" : undefined}
+              aria-live={chat.kind === "member" ? "polite" : undefined}
+              title={presenceError ?? undefined}
+            >
               {chat.kind === "group"
                 ? typeof chat.membersCount === "number"
                   ? `${chat.membersCount} members`
                   : "Group conversation"
-                : chat.isOnline
-                  ? "Online"
+                : chat.kind === "member"
+                  ? chat.isOnline
+                    ? "Online"
+                    : presenceLoading && !chat.lastSeenAt
+                      ? "Checking status..."
+                      : presenceError && !chat.lastSeenAt
+                        ? "Status unavailable"
+                        : formatLastSeen(chat.lastSeenAt, presenceNow)
                   : chat.subtitle || "Conversation"}
             </p>
           </div>
