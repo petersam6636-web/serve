@@ -83,13 +83,6 @@ const BottomNavigation = ({
 
   const activeIndex = foundIndex === -1 ? 0 : foundIndex;
 
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      delete document.documentElement.dataset.pageDirection;
-    }, 250);
-    return () => window.clearTimeout(timer);
-  }, [pathname]);
-
   const completeNavigation = () => {
     const pending = pendingNavigationRef.current;
     if (!pending) return;
@@ -111,8 +104,6 @@ const BottomNavigation = ({
       return;
     }
 
-    document.documentElement.dataset.pageDirection =
-      index > activeIndex ? "next" : "previous";
     pendingNavigationRef.current = { action };
     setPendingIndex(index);
 
@@ -121,7 +112,7 @@ const BottomNavigation = ({
     } else {
       navigationTimerRef.current = window.setTimeout(
         completeNavigation,
-        80
+        40
       );
     }
   };
@@ -219,7 +210,7 @@ const BottomNavigation = ({
                     size={19}
                     strokeWidth={isActive ? 2.3 : 1.8}
                     className={`
-                      transition-all duration-[80ms]
+                      transition-all duration-[40ms]
                       ${isActive
                         ? isDark
                           ? "scale-110 text-[#F5F3FF] drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]"
@@ -232,7 +223,7 @@ const BottomNavigation = ({
                   <span
                     className={`
                       text-[10px] font-medium tracking-wide
-                      transition-all duration-[80ms]
+                      transition-all duration-[40ms]
                       ${isActive
                         ? isDark
                           ? "font-semibold text-[#F5F3FF]"
@@ -251,7 +242,7 @@ const BottomNavigation = ({
                 gap-0.5 rounded-full
                 px-2 py-2
                 outline-none
-                transition-colors duration-[80ms]
+                transition-colors duration-[40ms]
                 focus-visible:ring-2 ${
                   isDark
                     ? "focus-visible:ring-[#A78BFA]/70"
