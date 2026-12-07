@@ -4,7 +4,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 
 import {
   Search,
-  Settings,
   Plus,
   MessageCircle,
   Users,
@@ -36,8 +35,6 @@ interface LeftPanelProps {
   activityError?: string | null;
 
   onSelectChat: (chatId: string) => void;
-
-  onOpenSettings: () => void;
 
   onNewChat?: () => void;
 
@@ -131,7 +128,6 @@ export default function LeftPanel({
   unreadError,
   activityError,
   onSelectChat,
-  onOpenSettings,
   onNewChat,
   onNewGroup,
 }: LeftPanelProps) {
@@ -301,20 +297,6 @@ export default function LeftPanel({
                       Create group
                     </button>
                   )}
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenuOpen(false);
-                      onOpenSettings();
-                    }}
-                    className={`flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition ${
-                      isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
-                    }`}
-                  >
-                    <Settings size={17} className="text-emerald-600" />
-                    Settings
-                  </button>
                 </div>
               )}
             </div>

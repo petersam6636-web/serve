@@ -1141,7 +1141,6 @@ export default function HomePage({
               activityError === LIVE_CHAT_LIST_ERROR ? null : activityError
             }
             onSelectChat={handleSelectChat}
-            onOpenSettings={handleOpenSettings}
             onNewGroup={() => setActiveView("create-group")}
           />
         </aside>
