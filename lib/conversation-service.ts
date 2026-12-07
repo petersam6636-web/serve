@@ -1024,12 +1024,17 @@ export async function markConversationMessagesRead(
 }
 
 export async function markGroupConversationAsRead(
-  conversationId: string,
+  messageIds: string[],
   userId: string
 ): Promise<void> {
-  if (!conversationId.trim() || !userId.trim()) {
-    throw new Error("A group conversation and user are required.");
+  if (!userId.trim()) {
+    throw new Error("A group member is required to mark messages as read.");
   }
+
+  const uniqueMessageIds = [
+    ...new Set(messageIds.filter((messageId) => messageId.trim())),
+  ];
+  if (uniqueMessageIds.length === 0) return;
 
   const { error } = await supabase
     .from(TABLES.CONVERSATION_MESSAGE_READS)
@@ -1037,8 +1042,9 @@ export async function markGroupConversationAsRead(
       is_read: true,
       read_at: new Date().toISOString(),
     })
-    .eq("conversation_id", conversationId)
-    .eq("user_id", userId);
+    .eq("user_id", userId)
+    .in("message_id", uniqueMessageIds)
+    .eq("is_read", false);
 
   if (error) {
     console.error("Could not mark group messages as read:", error);

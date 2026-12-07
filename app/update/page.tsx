@@ -1,9 +1,10 @@
 import Link from "next/link";
 import { ArrowLeft, RefreshCw } from "lucide-react";
+import BottomNavigation from "@/components/BottomNavigation";
 
 export default function UpdatePage() {
   return (
-    <main className="min-h-[100dvh] bg-[#F8F7FC] px-5 py-8 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF]">
+    <main className="min-h-[100dvh] bg-[#F8F7FC] px-5 pb-28 pt-8 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF] md:pb-8">
       <div className="mx-auto max-w-3xl">
         <Link
           href="/home"
@@ -34,6 +35,11 @@ export default function UpdatePage() {
           </p>
         </section>
       </div>
+      <BottomNavigation
+        activeTab="update"
+        settingsHref="/home?view=settings"
+        className="md:hidden"
+      />
     </main>
   );
 }

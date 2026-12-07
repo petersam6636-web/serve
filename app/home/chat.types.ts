@@ -61,5 +61,6 @@ export interface HomePageProps {
   groups: ConversationGroup[];
   membersError: string | null;
   initialTheme: ChatTheme;
+  initialView?: ChatView;
 }
 

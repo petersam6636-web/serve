@@ -135,6 +135,7 @@ export default function HomePage({
   groups: initialGroups,
   membersError: initialMembersError,
   initialTheme,
+  initialView = "conversation",
 }: HomePageProps) {
   const { setAuthenticatedId } = useApp();
   const router = useRouter();
@@ -320,7 +321,7 @@ export default function HomePage({
   // ==========================================
 
   const [activeView, setActiveView] =
-    useState<ChatView>("conversation");
+    useState<ChatView>(initialView);
 
   const [theme, setTheme] = useState<ChatTheme>(initialTheme);
 
@@ -707,7 +708,7 @@ export default function HomePage({
         try {
           if (selectedChat?.kind === "group") {
             await markGroupConversationAsRead(
-              conversation.conversation_id,
+              conversation.messages.map((message) => message.id),
               authenticatedUserId
             );
           } else {
@@ -821,7 +822,7 @@ export default function HomePage({
                   ? Promise.resolve()
                   : selectedChat?.kind === "group"
                     ? markGroupConversationAsRead(
-                        conversationId,
+                        [message.id],
                         authenticatedUserId
                       )
                     : markConversationMessagesRead(

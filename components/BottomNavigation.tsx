@@ -150,7 +150,7 @@ const BottomNavigation = ({
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[90] px-4 ${className}`}
+      className={`fixed inset-x-0 bottom-[calc(0.5rem+env(safe-area-inset-bottom))] z-[90] px-4 ${className}`}
     >
       <nav
         aria-label="Bottom navigation"

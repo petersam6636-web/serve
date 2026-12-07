@@ -4,7 +4,11 @@ import { cookies } from "next/headers";
 import { createSupabaseServerClient } from "@/lib/supabase-server";
 import { getMembers } from "@/lib/getMembers";
 import ChatHomePage from "./HomePage";
-import type { ChatTheme, ChatUser } from "./chat.types";
+import type { ChatTheme, ChatUser, ChatView } from "./chat.types";
+
+interface HomeRouteProps {
+  searchParams: Promise<{ view?: string | string[] }>;
+}
 
 function getErrorMessage(error: unknown): string {
   if (
@@ -19,10 +23,14 @@ function getErrorMessage(error: unknown): string {
   return String(error);
 }
 
-export default function HomePage() {
+export default async function HomePage({ searchParams }: HomeRouteProps) {
+  const { view } = await searchParams;
+  const initialView: ChatView =
+    view === "settings" ? "settings" : "conversation";
+
   return (
     <Suspense fallback={<HomeLoading />}>
-      <AuthenticatedHome />
+      <AuthenticatedHome initialView={initialView} />
     </Suspense>
   );
 }
@@ -38,7 +46,11 @@ function HomeLoading() {
   );
 }
 
-async function AuthenticatedHome() {
+async function AuthenticatedHome({
+  initialView,
+}: {
+  initialView: ChatView;
+}) {
   const cookieStore = await cookies();
   const supabase = await createSupabaseServerClient();
   const {
@@ -109,6 +121,7 @@ async function AuthenticatedHome() {
       groups={groups}
       membersError={membersError}
       initialTheme={initialTheme}
+      initialView={initialView}
     />
   );
 }

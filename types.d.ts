@@ -462,7 +462,7 @@ export interface GetConversationResponse {
 //   conversationMessageReads: "conversation_message_reads",
 export interface ConversationMessageRead {
   id: string;
-  conversation_id: string;
+  message_id: string;
   user_id: string;
   is_read: boolean;
   read_at: string | null;

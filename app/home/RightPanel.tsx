@@ -1755,7 +1755,7 @@ export default function RightPanel({
 
   return (
     <section
-      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden pb-24 md:pb-0 ${panelBackground}`}
+      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
     >
       {/* CHAT HEADER */}
 
