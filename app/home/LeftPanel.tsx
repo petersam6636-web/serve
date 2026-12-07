@@ -40,6 +40,8 @@ interface LeftPanelProps {
   onNewGroup?: () => void;
 }
 
+type ChatFilter = "all" | "members" | "groups";
+
 function getInitials(name: string): string {
   return name
     .trim()
@@ -132,6 +134,7 @@ export default function LeftPanel({
   onNewGroup,
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
+  const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
   const [menuOpen, setMenuOpen] = useState(false);
   const [profileChat, setProfileChat] = useState<ChatListItem | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -179,12 +182,17 @@ export default function LeftPanel({
       .toLowerCase();
 
     return chats.filter((chat) => {
-      return (
+      const matchesFilter =
+        chatFilter === "all" ||
+        (chatFilter === "members" && chat.kind === "member") ||
+        (chatFilter === "groups" && chat.kind === "group");
+
+      return matchesFilter && (
         chat.title.toLowerCase().includes(normalizedSearch) ||
         (chat.subtitle ?? "").toLowerCase().includes(normalizedSearch)
       );
     });
-  }, [chats, search]);
+  }, [chatFilter, chats, search]);
   const profileStatus = profileChat
     ? profileChat.kind === "group"
       ? typeof profileChat.onlineMembersCount === "number"
@@ -339,6 +347,42 @@ export default function LeftPanel({
         </div>
       </div>
 
+      {/* CHAT FILTERS */}
+
+      <div
+        role="group"
+        aria-label="Filter conversations"
+        className="grid grid-cols-3 gap-2 px-5 pb-4"
+      >
+        {(
+          [
+            ["all", "All"],
+            ["members", "Members"],
+            ["groups", "Groups"],
+          ] as const
+        ).map(([filter, label]) => {
+          const isActive = chatFilter === filter;
+
+          return (
+            <button
+              key={filter}
+              type="button"
+              aria-pressed={isActive}
+              onClick={() => setChatFilter(filter)}
+              className={`rounded-full px-3 py-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED] ${
+                isActive
+                  ? "bg-[#7C3AED] text-white shadow-sm"
+                  : isDark
+                    ? "bg-[#151225] text-[#AAA3BB] hover:bg-[#201A35] hover:text-[#F5F3FF]"
+                    : "bg-[#F1EDFA] text-[#706B80] hover:bg-[#E9DDFB] hover:text-[#191329]"
+              }`}
+            >
+              {label}
+            </button>
+          );
+        })}
+      </div>
+
       {/* SECTION TITLE */}
 
       <div className="flex items-center justify-between px-5 pb-3">
@@ -359,7 +403,7 @@ export default function LeftPanel({
               : "text-slate-400"
           }`}
         >
-          {chats.length}
+          {filteredChats.length}
         </span>
       </div>
 
@@ -424,7 +468,13 @@ export default function LeftPanel({
             </div>
 
             <h3 className="text-sm font-semibold">
-              {search ? "No results found" : "No conversations yet"}
+              {search
+                ? "No results found"
+                : chatFilter === "members"
+                  ? "No members yet"
+                  : chatFilter === "groups"
+                    ? "No groups yet"
+                    : "No conversations yet"}
             </h3>
 
             <p
@@ -434,7 +484,11 @@ export default function LeftPanel({
             >
               {search
                 ? "Try searching with another name."
-                : "Members and groups connected to your account will appear here."}
+                : chatFilter === "members"
+                  ? "Members connected to your account will appear here."
+                  : chatFilter === "groups"
+                    ? "Groups connected to your account will appear here."
+                    : "Members and groups connected to your account will appear here."}
             </p>
           </div>
         ) : (
