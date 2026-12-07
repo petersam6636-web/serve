@@ -454,15 +454,6 @@ export default function LeftPanel({
 
                 const unread = chat.unreadCount ?? 0;
                 const isGroup = chat.kind === "group";
-                const status = isGroup
-                  ? typeof chat.onlineMembersCount === "number"
-                    ? `${chat.onlineMembersCount} online · ${chat.membersCount ?? 0} members`
-                    : `${chat.membersCount ?? 0} members`
-                  : chat.isOnline
-                    ? "Online now"
-                    : chat.lastSeenAt
-                      ? `Last seen ${formatChatTime(chat.lastSeenAt)}`
-                      : "Offline";
 
                 return (
                   <div

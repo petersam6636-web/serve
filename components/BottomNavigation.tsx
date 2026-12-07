@@ -2,7 +2,7 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
 import gsap from "gsap";
@@ -39,10 +39,13 @@ const BottomNavigation = ({
   onSettingsClick,
 }: BottomNavigationProps) => {
   const pathname = usePathname();
+  const router = useRouter();
   const [isDark, setIsDark] = useState(false);
+  const [pendingIndex, setPendingIndex] = useState<number | null>(null);
 
   const navigationRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
+  const navigationInProgressRef = useRef(false);
 
   useEffect(() => {
     const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
@@ -82,6 +85,12 @@ const BottomNavigation = ({
 
   const activeIndex = foundIndex === -1 ? 0 : foundIndex;
 
+  useEffect(() => {
+    if (pendingIndex !== null && activeIndex === pendingIndex) {
+      setPendingIndex(null);
+    }
+  }, [activeIndex, pendingIndex]);
+
   /**
    * Move the liquid indicator.
    *
@@ -91,8 +100,11 @@ const BottomNavigation = ({
    *
    * Each 100% moves the indicator by its own width.
    */
-  const animateIndicator = (position: number) => {
-    if (!indicatorRef.current) return;
+  const animateIndicator = (position: number, onComplete?: () => void) => {
+    if (!indicatorRef.current) {
+      onComplete?.();
+      return;
+    }
 
     const safePosition = Math.max(
       0,
@@ -103,9 +115,25 @@ const BottomNavigation = ({
       xPercent: safePosition * 100,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
-        : 0.4,
+        : 0.75,
       ease: "power2.inOut",
       overwrite: "auto",
+      onComplete,
+    });
+  };
+
+  const selectNavigationItem = (index: number, action: () => void) => {
+    if (navigationInProgressRef.current) return;
+    if (index === activeIndex) {
+      action();
+      return;
+    }
+
+    navigationInProgressRef.current = true;
+    setPendingIndex(index);
+    animateIndicator(index, () => {
+      navigationInProgressRef.current = false;
+      action();
     });
   };
 
@@ -174,7 +202,7 @@ const BottomNavigation = ({
           <div className="relative z-10 flex w-full">
             {navigationItems.map((item, index) => {
               const Icon = item.icon;
-              const isActive = index === activeIndex;
+              const isActive = index === (pendingIndex ?? activeIndex);
               const content = (
                 <>
                   <Icon
@@ -228,10 +256,9 @@ const BottomNavigation = ({
                     key={item.name}
                     aria-label={item.name}
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => {
-                      animateIndicator(index);
-                      item.onClick?.();
-                    }}
+                    onClick={() =>
+                      selectNavigationItem(index, () => item.onClick?.())
+                    }
                     className={itemClassName}
                   >
                     {content}
@@ -242,7 +269,23 @@ const BottomNavigation = ({
                     href={item.href}
                     aria-label={item.name}
                     aria-current={isActive ? "page" : undefined}
-                    onClick={() => animateIndicator(index)}
+                    onClick={(event) => {
+                      if (
+                        event.defaultPrevented ||
+                        event.button !== 0 ||
+                        event.metaKey ||
+                        event.ctrlKey ||
+                        event.shiftKey ||
+                        event.altKey
+                      ) {
+                        return;
+                      }
+
+                      event.preventDefault();
+                      selectNavigationItem(index, () => {
+                        router.push(item.href);
+                      });
+                    }}
                     className={itemClassName}
                   >
                     {content}
