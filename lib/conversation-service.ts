@@ -1,5 +1,6 @@
 import { supabase } from "@/lib/supabase";
 import type {
+  GetMembersResult,
   GetConversationResponse,
   Json,
   MessageAttachment,
@@ -7,6 +8,7 @@ import type {
   ConversationGroupRow as ConversationGroupRecord,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
+import { parseGetMembersResult } from "@/lib/parseGetMembersResult";
 import { TABLES } from "@/tableNames";
 
 const ATTACHMENTS_BUCKET = "attachments";
@@ -321,8 +323,8 @@ export async function getRecentConversationSummaries(
 
   const { data: groups, error: groupsError } = await supabase
     .from(TABLES.CONVERSATION_GROUPS)
-    .select("conversation_id")
-    .in("conversation_id", conversationIds);
+    .select("id")
+    .in("id", conversationIds);
 
   if (groupsError) {
     console.error("Could not identify group conversations:", groupsError);
@@ -331,7 +333,7 @@ export async function getRecentConversationSummaries(
 
   const groupConversationIds = new Set<string>();
   for (const group of groups ?? []) {
-    const conversationId = isRecord(group) ? group.conversation_id : null;
+    const conversationId = isRecord(group) ? group.id : null;
     if (typeof conversationId === "string") {
       groupConversationIds.add(conversationId);
     }
@@ -443,7 +445,6 @@ function parseGroup(value: unknown): GroupConversation {
 
   if (
     typeof value.id !== "string" ||
-    typeof value.conversation_id !== "string" ||
     typeof value.name !== "string" ||
     !isNullableString(description) ||
     !isNullableString(groupLogo) ||
@@ -455,7 +456,6 @@ function parseGroup(value: unknown): GroupConversation {
 
   return {
     id: value.id,
-    conversation_id: value.conversation_id,
     name: value.name,
     description,
     group_logo: groupLogo,
@@ -601,7 +601,7 @@ export async function createGroupConversation(
       group_logo: groupLogoPath,
       created_by: userId,
     })
-    .select("id, conversation_id, name, description, group_logo, created_by, created_at")
+    .select("id, name, description, group_logo, created_by, created_at")
     .single();
 
   if (groupError) {
@@ -651,7 +651,7 @@ export async function createGroupConversation(
     .from(TABLES.CONVERSATION_MEMBERS)
     .insert(
       userIds.map((participantId) => ({
-        conversation_id: group.conversation_id,
+        conversation_id: group.id,
         user_id: participantId,
       }))
     );
@@ -832,12 +832,49 @@ export interface UnreadConversationSummary {
   preview: string;
 }
 
+export async function getMembersForUser(
+  userId: string
+): Promise<GetMembersResult> {
+  const { data, error } = await supabase.rpc("getMembers", {
+    p_user_id: userId,
+  });
+
+  if (error) {
+    console.error("Get members error:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  if (data === null) return { members: [], groups: [] };
+  const result = parseGetMembersResult(data);
+  const groups = await Promise.all(
+    result.groups.map(async (group) => {
+      const path = group.group_logo;
+      if (!path || /^https?:\/\//i.test(path)) return group;
+
+      const { data: signedUrl, error: signedUrlError } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
+
+      if (signedUrlError) {
+        console.error("Could not create a group logo URL:", signedUrlError);
+        throw new Error(
+          `Could not load the logo for "${group.name}": ${signedUrlError.message}`
+        );
+      }
+
+      return { ...group, group_logo: signedUrl.signedUrl };
+    })
+  );
+
+  return { members: result.members, groups };
+}
+
 export async function getUnreadConversationSummaries(
   userId: string
 ): Promise<Record<string, UnreadConversationSummary>> {
   const { data: groups, error: groupsError } = await supabase
     .from(TABLES.CONVERSATION_GROUPS)
-    .select("conversation_id");
+    .select("id");
 
   if (groupsError) {
     console.error("Could not load group conversations for unread counts:", groupsError);
@@ -845,7 +882,7 @@ export async function getUnreadConversationSummaries(
   }
 
   const groupConversationIds = new Set(
-    (groups ?? []).map((group) => group.conversation_id)
+    (groups ?? []).map((group) => group.id)
   );
   const { data, error } = await supabase
     .from(TABLES.CONVERSATIONS)

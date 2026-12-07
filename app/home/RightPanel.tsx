@@ -26,6 +26,7 @@ import {
   LogOut,
   Copy,
   Trash2,
+  UploadCloud,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
@@ -330,8 +331,10 @@ export default function RightPanel({
   const [groupDescription, setGroupDescription] = useState("");
   const [groupLogo, setGroupLogo] = useState<File | null>(null);
   const [groupLogoPreview, setGroupLogoPreview] = useState<string | null>(null);
+  const [isDraggingGroupLogo, setIsDraggingGroupLogo] = useState(false);
   const groupLogoInputRef = useRef<HTMLInputElement>(null);
   const groupLogoPreviewRef = useRef<string | null>(null);
+  const groupDescriptionRef = useRef<HTMLTextAreaElement>(null);
   const [selectedGroupMembers, setSelectedGroupMembers] = useState<string[]>([]);
   const [groupError, setGroupError] = useState<string | null>(null);
   const [isCreatingGroup, setIsCreatingGroup] = useState(false);
@@ -371,6 +374,9 @@ export default function RightPanel({
     if (view !== "create-group") return;
     setGroupName("");
     setGroupDescription("");
+    if (groupDescriptionRef.current) {
+      groupDescriptionRef.current.style.height = "auto";
+    }
     setGroupLogo(null);
     if (groupLogoPreviewRef.current) {
       URL.revokeObjectURL(groupLogoPreviewRef.current);
@@ -587,6 +593,35 @@ export default function RightPanel({
     if (groupLogoInputRef.current) groupLogoInputRef.current.value = "";
   };
 
+  const selectGroupLogo = (file: File | null) => {
+    if (!file) return;
+
+    const supportedTypes = new Set([
+      "image/avif",
+      "image/gif",
+      "image/jpeg",
+      "image/png",
+      "image/webp",
+    ]);
+    if (!supportedTypes.has(file.type)) {
+      setGroupError("Choose an AVIF, GIF, JPEG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setGroupError("The group logo must be 5 MB or smaller.");
+      return;
+    }
+
+    setGroupError(null);
+    if (groupLogoPreviewRef.current) {
+      URL.revokeObjectURL(groupLogoPreviewRef.current);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    groupLogoPreviewRef.current = previewUrl;
+    setGroupLogoPreview(previewUrl);
+    setGroupLogo(file);
+  };
+
   const submitGroup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onCreateGroup || isCreatingGroup) return;
@@ -646,22 +681,22 @@ export default function RightPanel({
   if (view === "settings") {
     return (
       <section
-        className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+        className={`fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
       >
         {/* SETTINGS HEADER */}
 
         <header
-          className={`flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8 ${
-            isDark
-              ? "bg-[#151225]"
-              : "bg-white"
-          }`}
+          className="flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8"
         >
           <button
             type="button"
             onClick={onBack}
             aria-label="Go back"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-emerald-600 transition hover:bg-emerald-50 md:hidden"
+            className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+              isDark
+                ? "text-[#C4B5FD] hover:bg-[#201A35]"
+                : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+            }`}
           >
             <ArrowLeft size={21} />
           </button>
@@ -1040,14 +1075,10 @@ export default function RightPanel({
   if (view === "create-group") {
     return (
       <section
-        className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+        className={`fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
       >
         <header
-          className={`flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8 ${
-            isDark
-              ? "bg-[#151225]"
-              : "bg-white"
-          }`}
+          className="flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8"
         >
           <button
             type="button"
@@ -1111,56 +1142,76 @@ export default function RightPanel({
                 onChange={(event) => {
                   const file = event.currentTarget.files?.[0] ?? null;
                   event.currentTarget.value = "";
-                  if (!file) return;
-
-                  const supportedTypes = new Set([
-                    "image/avif",
-                    "image/gif",
-                    "image/jpeg",
-                    "image/png",
-                    "image/webp",
-                  ]);
-                  if (!supportedTypes.has(file.type)) {
-                    setGroupError("Choose an AVIF, GIF, JPEG, PNG, or WEBP image.");
-                    return;
-                  }
-                  if (file.size > 5 * 1024 * 1024) {
-                    setGroupError("The group logo must be 5 MB or smaller.");
-                    return;
-                  }
-
-                  setGroupError(null);
-                  if (groupLogoPreviewRef.current) {
-                    URL.revokeObjectURL(groupLogoPreviewRef.current);
-                  }
-                  const previewUrl = URL.createObjectURL(file);
-                  groupLogoPreviewRef.current = previewUrl;
-                  setGroupLogoPreview(previewUrl);
-                  setGroupLogo(file);
+                  selectGroupLogo(file);
                 }}
-                className={`w-full rounded-xl border px-4 py-3 text-sm outline-none file:mr-3 file:rounded-lg file:border-0 file:bg-[#7C3AED] file:px-3 file:py-2 file:font-semibold file:text-white transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
-                  isDark
-                    ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
-                    : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"
-                }`}
+                className="sr-only"
               />
-              {groupLogo && groupLogoPreview && (
-                <div className="mt-3 flex items-center gap-3">
-                  <div className="size-14 overflow-hidden rounded-2xl border border-[#E8E2F0] bg-[#F1EDFA] dark:border-[#302844] dark:bg-[#201A35]">
+              <label
+                htmlFor="group-logo"
+                onDragOver={(event) => {
+                  event.preventDefault();
+                  setIsDraggingGroupLogo(true);
+                }}
+                onDragLeave={(event) => {
+                  if (
+                    !event.currentTarget.contains(
+                      event.relatedTarget as Node | null
+                    )
+                  ) {
+                    setIsDraggingGroupLogo(false);
+                  }
+                }}
+                onDrop={(event) => {
+                  event.preventDefault();
+                  setIsDraggingGroupLogo(false);
+                  selectGroupLogo(event.dataTransfer.files[0] ?? null);
+                }}
+                className={`group flex cursor-pointer flex-col items-center justify-center gap-3 rounded-2xl border-2 border-dashed px-5 py-7 text-center outline-none transition duration-200 hover:-translate-y-0.5 hover:shadow-lg focus-within:ring-2 focus-within:ring-[#7C3AED]/30 ${
+                  isDraggingGroupLogo
+                    ? "scale-[1.01] border-[#7C3AED] bg-[#7C3AED]/10 shadow-lg shadow-[#7C3AED]/10"
+                    : isDark
+                      ? "border-[#493b68] bg-[#090714]/70 hover:border-[#A78BFA] hover:bg-[#201A35]"
+                      : "border-[#d8c8f4] bg-white/70 hover:border-[#7C3AED] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                {groupLogoPreview ? (
+                  <span className="flex size-20 items-center justify-center overflow-hidden rounded-2xl border border-[#E8E2F0] bg-[#F1EDFA] shadow-md dark:border-[#493b68] dark:bg-[#201A35]">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={groupLogoPreview}
-                      alt="Group logo preview"
+                      alt=""
                       className="size-full object-cover"
                     />
-                  </div>
+                  </span>
+                ) : (
+                  <span
+                    className={`flex size-14 items-center justify-center rounded-2xl transition duration-200 group-hover:scale-105 group-hover:rotate-3 ${
+                      isDark
+                        ? "bg-[#201A35] text-[#C4B5FD]"
+                        : "bg-[#F1EDFA] text-[#7C3AED]"
+                    }`}
+                  >
+                    <UploadCloud size={25} />
+                  </span>
+                )}
+                <span>
+                  <span className="block text-sm font-semibold">
+                    {groupLogo ? groupLogo.name : "Drop your group logo here"}
+                  </span>
+                  <span className={`mt-1 block text-xs ${subtleText}`}>
+                    Click to browse · AVIF, GIF, JPEG, PNG, or WEBP
+                  </span>
+                </span>
+              </label>
+              {groupLogo && groupLogoPreview && (
+                <div className="mt-3 flex items-center gap-3">
                   <span className={`text-xs ${subtleText}`}>
-                    {groupLogo.name}
+                    Logo ready to upload
                   </span>
                   <button
                     type="button"
                     onClick={clearGroupLogo}
-                    className={`ml-auto text-xs font-medium ${
+                    className={`ml-auto rounded-lg px-3 py-1.5 text-xs font-semibold transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-950/40 ${
                       isDark ? "text-[#C4B5FD]" : "text-[#7C3AED]"
                     }`}
                   >
@@ -1178,13 +1229,18 @@ export default function RightPanel({
                 Description <span className={subtleText}>(optional)</span>
               </label>
               <textarea
+                ref={groupDescriptionRef}
                 id="group-description"
                 value={groupDescription}
-                onChange={(event) => setGroupDescription(event.target.value)}
+                onChange={(event) => {
+                  setGroupDescription(event.target.value);
+                  event.currentTarget.style.height = "auto";
+                  event.currentTarget.style.height = `${event.currentTarget.scrollHeight}px`;
+                }}
                 maxLength={240}
                 rows={3}
                 placeholder="What is this group for?"
-                className={`w-full resize-y rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                className={`w-full resize-none overflow-hidden rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
                   isDark
                     ? "border-[#302844] bg-[#090714] text-[#F5F3FF] placeholder:text-[#AAA3BB]"
                     : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329] placeholder:text-[#706B80]"

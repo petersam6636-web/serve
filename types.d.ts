@@ -58,7 +58,6 @@ export type GetMembersResponse = GetMembersResult;
 
 export interface ConversationGroupRecord {
   id: string;
-  conversation_id: string;
   name: string;
   description: string | null;
   group_logo: string | null;
@@ -184,7 +183,6 @@ export type Database = {
         ConversationGroupRecord,
         {
           id: string;
-          conversation_id?: never;
           name: string;
           description?: string | null;
           group_logo?: string | null;
@@ -193,7 +191,6 @@ export type Database = {
         },
         {
           id?: string;
-          conversation_id?: never;
           name?: string;
           description?: string | null;
           group_logo?: string | null;

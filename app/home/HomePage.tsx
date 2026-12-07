@@ -21,6 +21,7 @@ import {
 import {
   getConversation,
   getGroupConversation,
+  getMembersForUser,
   getMessageAttachments,
   getRecentConversationSummaries,
   getUnreadConversationSummaries,
@@ -123,9 +124,9 @@ function toVisibleChatMessages(
 export default function HomePage({
   authenticatedUserId,
   currentUser,
-  members,
-  groups,
-  membersError,
+  members: initialMembers,
+  groups: initialGroups,
+  membersError: initialMembersError,
   initialTheme,
 }: HomePageProps) {
   const { setAuthenticatedId } = useApp();
@@ -136,6 +137,11 @@ export default function HomePage({
   >({});
   const [unreadError, setUnreadError] = useState<string | null>(null);
   const [activityError, setActivityError] = useState<string | null>(null);
+  const [members, setMembers] = useState(initialMembers);
+  const [groups, setGroups] = useState(initialGroups);
+  const [membersError, setMembersError] = useState<string | null>(
+    initialMembersError
+  );
   const [chatActivity, setChatActivity] = useState<
     Record<string, ChatActivity>
   >({});
@@ -145,6 +151,17 @@ export default function HomePage({
   const [preferences, setPreferences] =
     useState<ChatPreferences>(DEFAULT_PREFERENCES);
   const [preferencesLoaded, setPreferencesLoaded] = useState(false);
+  const refreshMemberData = useCallback(async () => {
+    try {
+      const result = await getMembersForUser(authenticatedUserId);
+      setMembers(result.members);
+      setGroups(result.groups);
+      setMembersError(null);
+    } catch (error) {
+      console.error("Could not refresh linked members and groups:", error);
+      setMembersError(error instanceof Error ? error.message : String(error));
+    }
+  }, [authenticatedUserId]);
   const memberUserIds = useMemo(
     () => members.map((member) => member.user_id),
     [members]
@@ -306,6 +323,50 @@ export default function HomePage({
       active = false;
     };
   }, [authenticatedUserId]);
+
+  useEffect(() => {
+    let active = true;
+    let refreshTimer: ReturnType<typeof setTimeout> | null = null;
+    const refresh = () => {
+      if (refreshTimer) clearTimeout(refreshTimer);
+      refreshTimer = setTimeout(() => {
+        if (active) void refreshMemberData();
+      }, 100);
+    };
+    const channel = supabase
+      .channel(`linked-members:${authenticatedUserId}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "links",
+          filter: `user_id=eq.${authenticatedUserId}`,
+        },
+        refresh
+      )
+      .on(
+        "postgres_changes",
+        {
+          event: "*",
+          schema: "public",
+          table: "links",
+          filter: `link_user_id=eq.${authenticatedUserId}`,
+        },
+        refresh
+      )
+      .subscribe((status) => {
+        if (active && status === "SUBSCRIBED") {
+          void refreshMemberData();
+        }
+      });
+
+    return () => {
+      active = false;
+      if (refreshTimer) clearTimeout(refreshTimer);
+      void supabase.removeChannel(channel);
+    };
+  }, [authenticatedUserId, refreshMemberData]);
 
   useEffect(() => {
     let active = true;
@@ -801,9 +862,9 @@ export default function HomePage({
       },
       groupLogo
     );
+    await refreshMemberData();
     setSelectedChatId(null);
     setActiveView("conversation");
-    router.refresh();
   };
 
   const handleDeleteMessage = async (

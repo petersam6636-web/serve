@@ -167,7 +167,7 @@ export default function LinkFlow({ ownerId }: { ownerId: string | null }) {
     if (status !== "linked" && status !== "already-linked") return;
 
     const timeout = window.setTimeout(() => {
-      window.location.assign("/home");
+      router.replace("/home");
     }, 3000);
 
     return () => window.clearTimeout(timeout);
