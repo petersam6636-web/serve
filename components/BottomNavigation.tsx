@@ -103,8 +103,8 @@ const BottomNavigation = ({
       xPercent: safePosition * 100,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
-        : 0.55,
-      ease: "power4.out",
+        : 0.95,
+      ease: "power2.inOut",
       overwrite: "auto",
     });
   };
@@ -126,7 +126,7 @@ const BottomNavigation = ({
     >
       <nav
         aria-label="Bottom navigation"
-        className={`relative mx-auto w-full max-w-md rounded-full border p-1.5 backdrop-blur-2xl ${
+        className={`relative mx-auto w-full max-w-sm rounded-full border p-1 backdrop-blur-2xl ${
           isDark
             ? "border-[#302844] bg-[#151225]/90 shadow-[0_12px_45px_rgba(0,0,0,0.38)] supports-[backdrop-filter]:bg-[#151225]/75"
             : "border-[#E8E2F0]/90 bg-white/90 shadow-[0_12px_45px_rgba(34,20,66,0.14)] supports-[backdrop-filter]:bg-white/75"
@@ -178,7 +178,7 @@ const BottomNavigation = ({
               const content = (
                 <>
                   <Icon
-                    size={20}
+                    size={19}
                     strokeWidth={isActive ? 2.3 : 1.8}
                     className={`
                       transition-all duration-300
@@ -210,8 +210,8 @@ const BottomNavigation = ({
               );
               const itemClassName = `group relative flex flex-1
                 flex-col items-center justify-center
-                gap-1 rounded-full
-                px-2 py-2.5
+                gap-0.5 rounded-full
+                px-2 py-2
                 outline-none
                 transition-colors duration-300
                 focus-visible:ring-2 ${

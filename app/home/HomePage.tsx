@@ -1197,14 +1197,15 @@ export default function HomePage({
           />
         </section>
       </div>
-      {activeView !== "create-group" && (
-        <BottomNavigation
-          activeTab={activeView === "settings" ? "settings" : "home"}
-          onHomeClick={handleOpenHome}
-          onSettingsClick={handleOpenSettings}
-          className="md:hidden"
-        />
-      )}
+      {activeView !== "create-group" &&
+        (activeView !== "conversation" || selectedChatId === null) && (
+          <BottomNavigation
+            activeTab={activeView === "settings" ? "settings" : "home"}
+            onHomeClick={handleOpenHome}
+            onSettingsClick={handleOpenSettings}
+            className="md:hidden"
+          />
+        )}
     </main>
   );
 }
