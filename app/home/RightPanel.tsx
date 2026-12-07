@@ -27,11 +27,13 @@ import {
   Copy,
   Trash2,
   UploadCloud,
+  Camera,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
 import { playSentSound } from "@/components/PlaySound";
 import type { Member } from "@/types";
+import type { UpdatedProfile } from "@/lib/profile-service";
 
 import type {
   ChatListItem,
@@ -90,8 +92,14 @@ interface RightPanelProps {
     name: string,
     description: string,
     participantUserIds: string[],
-    groupLogo: File | null
+    groupLogo: File | null,
+    addMemeber: boolean
   ) => Promise<void>;
+
+  onUpdateProfile?: (
+    name: string,
+    profileImage: File | null
+  ) => Promise<UpdatedProfile>;
 
   onThemeChange: (theme: ChatTheme) => void;
 
@@ -301,6 +309,7 @@ export default function RightPanel({
   onSendMessage,
   onDeleteMessage,
   onCreateGroup,
+  onUpdateProfile,
   onThemeChange,
   onPreferencesChange,
   onSignOut,
@@ -318,6 +327,18 @@ export default function RightPanel({
   );
   const [inviteUrl, setInviteUrl] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
+  const [profileName, setProfileName] = useState(currentUser.name);
+  const [profileImageFile, setProfileImageFile] = useState<File | null>(null);
+  const [profileImagePreview, setProfileImagePreview] = useState(
+    currentUser.avatarUrl ?? null
+  );
+  const [profileError, setProfileError] = useState<string | null>(null);
+  const [profileNotice, setProfileNotice] = useState<string | null>(null);
+  const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
+    null
+  );
+  const profileImageInputRef = useRef<HTMLInputElement>(null);
   const [contextMenuMessageId, setContextMenuMessageId] = useState<string | null>(null);
   const [pendingPermanentDeleteId, setPendingPermanentDeleteId] =
     useState<string | null>(null);
@@ -330,6 +351,7 @@ export default function RightPanel({
   const [groupName, setGroupName] = useState("");
   const [groupDescription, setGroupDescription] = useState("");
   const [groupLogo, setGroupLogo] = useState<File | null>(null);
+  const [addMemeber, setAddMemeber] = useState(false);
   const [groupLogoPreview, setGroupLogoPreview] = useState<string | null>(null);
   const [isDraggingGroupLogo, setIsDraggingGroupLogo] = useState(false);
   const groupLogoInputRef = useRef<HTMLInputElement>(null);
@@ -343,6 +365,23 @@ export default function RightPanel({
   const messageActionMenuRef = useRef<HTMLDivElement>(null);
   const messagesViewportRef = useRef<HTMLDivElement>(null);
   const cancelDeleteButtonRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    setProfileName(currentUser.name);
+    setProfileImageFile(null);
+    setProfileImagePreview(currentUser.avatarUrl ?? null);
+  }, [currentUser.name, currentUser.avatarUrl]);
+
+  useEffect(() => {
+    if (!profileImageFile) {
+      setProfileImagePreview(currentUser.avatarUrl ?? null);
+      return;
+    }
+
+    const previewUrl = URL.createObjectURL(profileImageFile);
+    setProfileImagePreview(previewUrl);
+    return () => URL.revokeObjectURL(previewUrl);
+  }, [currentUser.avatarUrl, profileImageFile]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -378,6 +417,7 @@ export default function RightPanel({
       groupDescriptionRef.current.style.height = "auto";
     }
     setGroupLogo(null);
+    setAddMemeber(false);
     if (groupLogoPreviewRef.current) {
       URL.revokeObjectURL(groupLogoPreviewRef.current);
       groupLogoPreviewRef.current = null;
@@ -633,7 +673,8 @@ export default function RightPanel({
         groupName,
         groupDescription,
         selectedGroupMembers,
-        groupLogo
+        groupLogo,
+        addMemeber
       );
     } catch (error) {
       console.error("Could not create group:", error);
@@ -1265,6 +1306,30 @@ export default function RightPanel({
                 </span>
               </div>
 
+              <label
+                className={`mb-3 flex cursor-pointer items-start gap-3 rounded-xl border p-3 text-sm ${
+                  isDark
+                    ? "border-[#302844] bg-[#090714]/70"
+                    : "border-[#E8E2F0] bg-[#F8F7FC]"
+                }`}
+              >
+                <input
+                  type="checkbox"
+                  checked={addMemeber}
+                  onChange={(event) => setAddMemeber(event.target.checked)}
+                  className="mt-0.5 size-4 accent-[#7C3AED]"
+                />
+                <span>
+                  <span className="block font-semibold">
+                    Let group members add people
+                  </span>
+                  <span className={`mt-1 block text-xs ${subtleText}`}>
+                    Off by default. When off, only the group creator can add
+                    members.
+                  </span>
+                </span>
+              </label>
+
               <div
                 className={`max-h-72 overflow-y-auto rounded-2xl border ${
                   isDark ? "border-[#302844]" : "border-[#E8E2F0]"
@@ -1656,20 +1721,6 @@ export default function RightPanel({
                         : "items-start"
                     } flex flex-col`}
                   >
-                    {!isMine && chat.kind === "group" && (
-                      <span
-                        className={`mb-1 ml-2 text-[11px] font-semibold ${
-                          isDark ? "text-violet-300" : "text-violet-700"
-                        }`}
-                      >
-                        {message.sender_name ||
-                          members.find(
-                            (member) => member.user_id === message.sender_id
-                          )?.full_name ||
-                          "Group member"}
-                      </span>
-                    )}
-
                     <div
                       className={`group relative select-none rounded-2xl px-4 py-3 shadow-sm ${
                         isMine
@@ -1705,6 +1756,27 @@ export default function RightPanel({
                         );
                       }}
                     >
+                      {chat.kind === "group" && (
+                        <p
+                          className={`mb-1.5 border-b pb-1 text-[11px] font-semibold ${
+                            isMine
+                              ? "border-white/20 text-white/85"
+                              : isDark
+                                ? "border-[#302844] text-violet-300"
+                                : "border-[#E8E2F0] text-violet-700"
+                          }`}
+                        >
+                          {message.sender_name ||
+                            (isMine
+                              ? currentUser.name
+                              : members.find(
+                                  (member) =>
+                                    member.user_id === message.sender_id
+                                )?.full_name) ||
+                            "Group member"}
+                        </p>
+                      )}
+
                       {chat.kind !== "group" &&
                         contextMenuMessageId === message.id && (
                         <div

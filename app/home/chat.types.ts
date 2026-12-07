@@ -12,6 +12,7 @@ export interface ChatUser {
   id: string;
   name: string;
   avatarUrl?: string | null;
+  avatarPath?: string | null;
 }
 
 export interface ChatListItem {
@@ -26,6 +27,7 @@ export interface ChatListItem {
   isOnline?: boolean;
   lastSeenAt?: string | null;
   membersCount?: number;
+  onlineMembersCount?: number;
 }
 
 export interface ChatMessageItem {

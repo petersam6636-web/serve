@@ -68,6 +68,7 @@ export async function createGroup(
     p_name: name,
     p_created_by: user.id,
     p_user_ids: [...new Set(params.user_ids)],
+    p_add_memeber: params.addMemeber ?? false,
     p_description: params.description?.trim() || null,
     p_group_logo: groupLogoPath,
   });

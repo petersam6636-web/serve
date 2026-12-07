@@ -34,6 +34,7 @@ export interface Member {
   user_id: string;
   email: string | null;
   full_name: string | null;
+  profile_image?: string | null;
   phone_number?: string | null;
   created_at?: string;
   updated_at?: string;
@@ -70,12 +71,14 @@ export interface CreateGroupParams {
   user_ids: string[];
   description?: string | null;
   group_logo?: string | null;
+  addMemeber?: boolean;
 }
 
 interface ProfileRow extends Member {
   email: string;
   full_name: string;
   phone_number: string | null;
+  profile_image: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -101,6 +104,7 @@ export type Database = {
           user_id: string;
           email: string;
           phone_number?: string | null;
+          profile_image?: string | null;
           full_name: string;
           created_at?: string;
           updated_at?: string;
@@ -110,6 +114,7 @@ export type Database = {
           user_id?: string;
           email?: string;
           phone_number?: string | null;
+          profile_image?: string | null;
           full_name?: string;
           created_at?: string;
           updated_at?: string;

@@ -15,6 +15,9 @@ function isMember(value: unknown): value is Member {
     typeof value.user_id === "string" &&
     (typeof value.email === "string" || value.email === null) &&
     (typeof value.full_name === "string" || value.full_name === null) &&
+    (value.profile_image === undefined ||
+      typeof value.profile_image === "string" ||
+      value.profile_image === null) &&
     (value.phone_number === undefined ||
       typeof value.phone_number === "string" ||
       value.phone_number === null)

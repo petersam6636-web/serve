@@ -48,6 +48,29 @@ async function AuthenticatedHome() {
 
   if (error || !user) redirect("/");
 
+  const { data: profile, error: profileError } = await supabase
+    .from("profiles")
+    .select("full_name, profile_image")
+    .eq("user_id", user.id)
+    .maybeSingle();
+
+  if (profileError) {
+    console.error("Could not load the current profile:", profileError);
+  }
+
+  let avatarUrl = profile?.profile_image ?? null;
+  if (avatarUrl && !/^https?:\/\//i.test(avatarUrl)) {
+    const { data: signedUrl, error: signedUrlError } = await supabase.storage
+      .from("attachments")
+      .createSignedUrl(avatarUrl, 60 * 60);
+    if (signedUrlError) {
+      console.error("Could not create the current profile image URL:", signedUrlError);
+      avatarUrl = null;
+    } else {
+      avatarUrl = signedUrl.signedUrl;
+    }
+  }
+
   let members: Awaited<ReturnType<typeof getMembers>>["members"] = [];
   let groups: Awaited<ReturnType<typeof getMembers>>["groups"] = [];
   let membersError: string | null = null;
@@ -65,9 +88,12 @@ async function AuthenticatedHome() {
   const currentUser: ChatUser = {
     id: user.id,
     name:
-      typeof metadataName === "string" && metadataName.trim()
+      profile?.full_name?.trim() ||
+      (typeof metadataName === "string" && metadataName.trim()
         ? metadataName.trim()
-        : user.email ?? "You",
+        : user.email ?? "You"),
+    avatarPath: profile?.profile_image ?? null,
+    avatarUrl,
   };
   const initialTheme: ChatTheme =
     cookieStore.get("servenext-theme")?.value === "dark"

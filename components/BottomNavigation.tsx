@@ -17,11 +17,16 @@ import { getThemeSnapshot, subscribeToTheme } from "@/lib/theme";
 
 gsap.registerPlugin(useGSAP);
 
+export type BottomNavigationTab = "home" | "update" | "settings";
+
 type BottomNavigationProps = {
   homeHref?: string;
   updateHref?: string;
   settingsHref?: string;
   className?: string;
+  activeTab?: BottomNavigationTab;
+  onHomeClick?: () => void;
+  onSettingsClick?: () => void;
 };
 
 const BottomNavigation = ({
@@ -29,6 +34,9 @@ const BottomNavigation = ({
   updateHref = "/update",
   settingsHref = "/settings",
   className = "",
+  activeTab,
+  onHomeClick,
+  onSettingsClick,
 }: BottomNavigationProps) => {
   const pathname = usePathname();
   const [isDark, setIsDark] = useState(false);
@@ -45,28 +53,32 @@ const BottomNavigation = ({
   const navigationItems = [
     {
       name: "Home",
+      tab: "home" as const,
       href: homeHref,
       icon: House,
+      onClick: onHomeClick,
     },
     {
       name: "Update",
+      tab: "update" as const,
       href: updateHref,
       icon: RefreshCw,
     },
     {
       name: "Settings",
+      tab: "settings" as const,
       href: settingsHref,
       icon: Settings,
+      onClick: onSettingsClick,
     },
   ];
 
   // Find the currently active navigation item
-  const foundIndex = navigationItems.findIndex(({ href }) => {
-    return (
-      pathname === href ||
-      (href !== "/" && pathname.startsWith(`${href}/`))
-    );
-  });
+  const foundIndex = activeTab
+    ? navigationItems.findIndex((item) => item.tab === activeTab)
+    : navigationItems.findIndex(({ href }) =>
+        pathname === href || (href !== "/" && pathname.startsWith(`${href}/`))
+      );
 
   const activeIndex = foundIndex === -1 ? 0 : foundIndex;
 
@@ -110,7 +122,7 @@ const BottomNavigation = ({
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 px-4 ${className}`}
+      className={`fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-[90] px-4 ${className}`}
     >
       <nav
         aria-label="Bottom navigation"
@@ -163,28 +175,8 @@ const BottomNavigation = ({
             {navigationItems.map((item, index) => {
               const Icon = item.icon;
               const isActive = index === activeIndex;
-
-              return (
-                <Link
-                  key={item.name}
-                  href={item.href}
-                  aria-label={item.name}
-                  aria-current={isActive ? "page" : undefined}
-                  onClick={() => animateIndicator(index)}
-                  className={`group relative flex flex-1
-                    flex-col items-center justify-center
-                    gap-1 rounded-full
-                    px-2 py-2.5
-                    outline-none
-                    transition-colors duration-300
-                    focus-visible:ring-2 ${
-                      isDark
-                        ? "focus-visible:ring-[#A78BFA]/70"
-                        : "focus-visible:ring-[#7C3AED]/70"
-                    }
-                  `}
-                >
-                  {/* Icon */}
+              const content = (
+                <>
                   <Icon
                     size={20}
                     strokeWidth={isActive ? 2.3 : 1.8}
@@ -199,8 +191,6 @@ const BottomNavigation = ({
                           : "text-[#706B80] group-hover:text-[#191329]"}
                     `}
                   />
-
-                  {/* Label */}
                   <span
                     className={`
                       text-[10px] font-medium tracking-wide
@@ -216,7 +206,48 @@ const BottomNavigation = ({
                   >
                     {item.name}
                   </span>
-                </Link>
+                </>
+              );
+              const itemClassName = `group relative flex flex-1
+                flex-col items-center justify-center
+                gap-1 rounded-full
+                px-2 py-2.5
+                outline-none
+                transition-colors duration-300
+                focus-visible:ring-2 ${
+                  isDark
+                    ? "focus-visible:ring-[#A78BFA]/70"
+                    : "focus-visible:ring-[#7C3AED]/70"
+                }
+              `;
+
+              return (
+                item.onClick ? (
+                  <button
+                    type="button"
+                    key={item.name}
+                    aria-label={item.name}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => {
+                      animateIndicator(index);
+                      item.onClick?.();
+                    }}
+                    className={itemClassName}
+                  >
+                    {content}
+                  </button>
+                ) : (
+                  <Link
+                    key={item.name}
+                    href={item.href}
+                    aria-label={item.name}
+                    aria-current={isActive ? "page" : undefined}
+                    onClick={() => animateIndicator(index)}
+                    className={itemClassName}
+                  >
+                    {content}
+                  </Link>
+                )
               );
             })}
           </div>

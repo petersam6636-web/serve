@@ -39,6 +39,25 @@ export async function getMembers(userId: string): Promise<GetMembersResult> {
   }
 
   const result = parseGetMembersResult(data);
+  const members = await Promise.all(
+    result.members.map(async (member) => {
+      const path = member.profile_image;
+      if (!path || /^https?:\/\//i.test(path)) return member;
+
+      const { data: signedUrl, error: signedUrlError } = await supabase.storage
+        .from(GROUP_LOGO_BUCKET)
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
+
+      if (signedUrlError) {
+        console.error("Could not create a member profile image URL:", signedUrlError);
+        throw new Error(
+          `Could not load the profile image for "${member.full_name || member.email || "Member"}": ${signedUrlError.message}`
+        );
+      }
+
+      return { ...member, profile_image: signedUrl.signedUrl };
+    })
+  );
   const groups = await Promise.all(
     result.groups.map(async (group) => {
       const path = group.group_logo;
@@ -59,5 +78,5 @@ export async function getMembers(userId: string): Promise<GetMembersResult> {
     })
   );
 
-  return { ...result, groups };
+  return { ...result, members, groups };
 }

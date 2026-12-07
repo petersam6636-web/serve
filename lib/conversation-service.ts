@@ -849,6 +849,25 @@ export async function getMembersForUser(
 
   if (data === null) return { members: [], groups: [] };
   const result = parseGetMembersResult(data);
+  const members = await Promise.all(
+    result.members.map(async (member) => {
+      const path = member.profile_image;
+      if (!path || /^https?:\/\//i.test(path)) return member;
+
+      const { data: signedUrl, error: signedUrlError } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .createSignedUrl(path, SIGNED_URL_TTL_SECONDS);
+
+      if (signedUrlError) {
+        console.error("Could not create a member profile image URL:", signedUrlError);
+        throw new Error(
+          `Could not load the profile image for "${member.full_name || member.email || "Member"}".`
+        );
+      }
+
+      return { ...member, profile_image: signedUrl.signedUrl };
+    })
+  );
   const groups = await Promise.all(
     result.groups.map(async (group) => {
       const path = group.group_logo;
@@ -869,7 +888,47 @@ export async function getMembersForUser(
     })
   );
 
-  return { members: result.members, groups };
+  return { members, groups };
+}
+
+export async function getGroupMembershipsForUser(
+  userId: string,
+  groupIds: string[]
+): Promise<Record<string, string[]>> {
+  const uniqueGroupIds = [...new Set(groupIds)];
+  const membershipsByGroup: Record<string, string[]> = Object.fromEntries(
+    uniqueGroupIds.map((groupId) => [groupId, []])
+  );
+  if (uniqueGroupIds.length === 0) return membershipsByGroup;
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) throw new Error(formatSupabaseError(authError));
+  if (!user || user.id !== userId) {
+    throw new Error("Your session is no longer valid. Please sign in again.");
+  }
+
+  const { data, error } = await supabase
+    .from(TABLES.USER_GROUPS)
+    .select("group_id, user_id")
+    .in("group_id", uniqueGroupIds);
+
+  if (error) {
+    console.error("Could not load group memberships:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+
+  for (const membership of data ?? []) {
+    const members = membershipsByGroup[membership.group_id];
+    if (members && !members.includes(membership.user_id)) {
+      members.push(membership.user_id);
+    }
+  }
+
+  return membershipsByGroup;
 }
 
 export async function getUnreadConversationSummaries(

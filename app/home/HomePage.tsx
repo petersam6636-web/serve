@@ -21,6 +21,7 @@ import {
 import {
   getConversation,
   getGroupConversation,
+  getGroupMembershipsForUser,
   getMembersForUser,
   getMessageAttachments,
   getRecentConversationSummaries,
@@ -31,8 +32,10 @@ import {
   deleteConversationMessage,
 } from "@/lib/conversation-service";
 import { createGroup } from "@/lib/actions/createGroup";
+import { updateCurrentProfile } from "@/lib/profile-service";
 import type { Message } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
+import BottomNavigation from "@/components/BottomNavigation";
 
 import LeftPanel from "./LeftPanel";
 import RightPanel from "./RightPanel";
@@ -124,7 +127,7 @@ function toVisibleChatMessages(
 
 export default function HomePage({
   authenticatedUserId,
-  currentUser,
+  currentUser: initialCurrentUser,
   members: initialMembers,
   groups: initialGroups,
   membersError: initialMembersError,
@@ -140,6 +143,13 @@ export default function HomePage({
   const [activityError, setActivityError] = useState<string | null>(null);
   const [members, setMembers] = useState(initialMembers);
   const [groups, setGroups] = useState(initialGroups);
+  const [currentUser, setCurrentUser] = useState(initialCurrentUser);
+  const [groupMemberIdsById, setGroupMemberIdsById] = useState<
+    Record<string, string[]>
+  >({});
+  const [groupMembersError, setGroupMembersError] = useState<string | null>(
+    null
+  );
   const [membersError, setMembersError] = useState<string | null>(
     initialMembersError
   );
@@ -167,11 +177,42 @@ export default function HomePage({
     () => members.map((member) => member.user_id),
     [members]
   );
+  const groupIds = useMemo(() => groups.map((group) => group.id), [groups]);
+  const groupMemberUserIds = useMemo(
+    () => [...new Set(Object.values(groupMemberIdsById).flat())],
+    [groupMemberIdsById]
+  );
+  const presencePeerUserIds = useMemo(
+    () => [...new Set([...memberUserIds, ...groupMemberUserIds])],
+    [memberUserIds, groupMemberUserIds]
+  );
   const presence = usePresence(
     authenticatedUserId,
-    memberUserIds,
+    presencePeerUserIds,
     preferencesLoaded && preferences.showOnlineStatus
   );
+
+  useEffect(() => {
+    let active = true;
+    setGroupMembersError(null);
+    setGroupMemberIdsById({});
+
+    void getGroupMembershipsForUser(authenticatedUserId, groupIds)
+      .then((membersByGroup) => {
+        if (active) setGroupMemberIdsById(membersByGroup);
+      })
+      .catch((error: unknown) => {
+        if (!active) return;
+        console.error("Could not load group members for presence:", error);
+        setGroupMembersError(
+          error instanceof Error ? error.message : String(error)
+        );
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [authenticatedUserId, groupIds]);
 
   const chats: ChatListItem[] = useMemo(
     () => {
@@ -207,6 +248,12 @@ export default function HomePage({
 
       const groupChats: ChatListItem[] = groups.map((group) => {
         const activity = chatActivity[group.id];
+        const groupMemberIds = groupMemberIdsById[group.id] ?? [];
+        const isCurrentUserOnline =
+          groupMemberIds.includes(authenticatedUserId) &&
+          preferencesLoaded &&
+          preferences.showOnlineStatus &&
+          !presence.ownStatusError;
         return {
           id: group.id,
           title: group.name,
@@ -215,6 +262,11 @@ export default function HomePage({
           kind: "group" as const,
           preview: activity?.preview ?? group.description ?? "Group conversation",
           lastMessageAt: activity?.lastMessageAt ?? group.created_at ?? null,
+          membersCount: groupMemberIds.length,
+          onlineMembersCount:
+            groupMemberIds.filter((memberId) =>
+              presence.onlineUserIds.has(memberId)
+            ).length + (isCurrentUserOnline ? 1 : 0),
         };
       });
 
@@ -235,6 +287,12 @@ export default function HomePage({
     [
       members,
       groups,
+      groupMemberIdsById,
+      authenticatedUserId,
+      preferencesLoaded,
+      preferences.showOnlineStatus,
+      presence.onlineUserIds,
+      presence.ownStatusError,
       unreadSummaries,
       chatActivity,
       presence.onlineUserIds,
@@ -854,7 +912,8 @@ export default function HomePage({
     name: string,
     description: string,
     participantUserIds: string[],
-    groupLogo: File | null
+    groupLogo: File | null,
+    addMemeber: boolean
   ) => {
     await createGroup(
       {
@@ -862,12 +921,31 @@ export default function HomePage({
         description,
         user_ids: participantUserIds,
         group_logo: null,
+        addMemeber,
       },
       groupLogo
     );
     await refreshMemberData();
     setSelectedChatId(null);
     setActiveView("conversation");
+  };
+
+  const handleUpdateProfile = async (
+    name: string,
+    profileImage: File | null
+  ) => {
+    const updatedProfile = await updateCurrentProfile(
+      authenticatedUserId,
+      name,
+      profileImage
+    );
+    setCurrentUser((current) => ({
+      ...current,
+      name: updatedProfile.name,
+      avatarPath: updatedProfile.avatarPath,
+      avatarUrl: updatedProfile.avatarUrl,
+    }));
+    return updatedProfile;
   };
 
   const handleDeleteMessage = async (
@@ -920,6 +998,11 @@ export default function HomePage({
 
   const handleOpenSettings = () => {
     setActiveView("settings");
+  };
+
+  const handleOpenHome = () => {
+    setSelectedChatId(null);
+    setActiveView("conversation");
   };
 
   // ==========================================
@@ -1092,6 +1175,7 @@ export default function HomePage({
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
             onCreateGroup={handleCreateGroup}
+            onUpdateProfile={handleUpdateProfile}
             onThemeChange={handleThemeChange}
             onPreferencesChange={handlePreferencesChange}
             onSignOut={handleSignOut}
@@ -1100,6 +1184,14 @@ export default function HomePage({
           />
         </section>
       </div>
+      {activeView !== "create-group" && (
+        <BottomNavigation
+          activeTab={activeView === "settings" ? "settings" : "home"}
+          onHomeClick={handleOpenHome}
+          onSettingsClick={handleOpenSettings}
+          className="md:hidden"
+        />
+      )}
     </main>
   );
 }

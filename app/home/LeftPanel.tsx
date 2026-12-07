@@ -44,7 +44,7 @@ interface LeftPanelProps {
   onNewGroup?: () => void;
 }
 
-type FilterType = "all" | "members" | "groups";
+type FilterType = "all" | "unread" | "members" | "groups";
 
 function getInitials(name: string): string {
   return name
@@ -184,6 +184,7 @@ export default function LeftPanel({
       const isGroup = chat.kind === "group";
       const matchesFilter =
         filter === "all" ||
+        (filter === "unread" && (chat.unreadCount ?? 0) > 0) ||
         (filter === "members" && !isGroup) ||
         (filter === "groups" && isGroup);
 
@@ -201,6 +202,7 @@ export default function LeftPanel({
     label: string;
   }[] = [
     { id: "all", label: "All" },
+    { id: "unread", label: "Unread" },
     { id: "members", label: "Members" },
     { id: "groups", label: "Groups" },
   ];
@@ -485,7 +487,9 @@ export default function LeftPanel({
             <h3 className="text-sm font-semibold">
               {search
                 ? "No results found"
-                : filter === "groups"
+                : filter === "unread"
+                  ? "No unread conversations"
+                  : filter === "groups"
                   ? "No groups yet"
                   : filter === "members"
                     ? "No linked members"
@@ -501,7 +505,9 @@ export default function LeftPanel({
             >
               {search
                 ? "Try searching with another name."
-                : "Members connected to your account will appear here."}
+                : filter === "unread"
+                  ? "New messages will appear here."
+                  : "Members connected to your account will appear here."}
             </p>
           </div>
         ) : (
