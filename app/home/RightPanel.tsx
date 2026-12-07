@@ -1153,10 +1153,10 @@ export default function RightPanel({
                   setIsDraggingGroupLogo(true);
                 }}
                 onDragLeave={(event) => {
+                  const relatedTarget = event.relatedTarget;
                   if (
-                    !event.currentTarget.contains(
-                      event.relatedTarget as Node | null
-                    )
+                    !(relatedTarget instanceof Node) ||
+                    !event.currentTarget.contains(relatedTarget)
                   ) {
                     setIsDraggingGroupLogo(false);
                   }
@@ -1199,7 +1199,7 @@ export default function RightPanel({
                     {groupLogo ? groupLogo.name : "Drop your group logo here"}
                   </span>
                   <span className={`mt-1 block text-xs ${subtleText}`}>
-                    Click to browse · AVIF, GIF, JPEG, PNG, or WEBP
+                    Click to browse | AVIF, GIF, JPEG, PNG, or WEBP
                   </span>
                 </span>
               </label>
