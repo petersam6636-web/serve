@@ -1089,7 +1089,7 @@ export default function HomePage({
   };
 
   const handleOpenUpdate = () => {
-    router.push("/update", { scroll: false });
+    setActiveView("update");
   };
 
   const handleOpenHome = () => {
@@ -1282,8 +1282,15 @@ export default function HomePage({
       {activeView !== "create-group" &&
         (activeView !== "conversation" || selectedChatId === null) && (
           <BottomNavigation
-            activeTab={activeView === "settings" ? "settings" : "home"}
+            activeTab={
+              activeView === "settings"
+                ? "settings"
+                : activeView === "update"
+                  ? "update"
+                  : "home"
+            }
             onHomeClick={handleOpenHome}
+            onUpdateClick={handleOpenUpdate}
             onSettingsClick={handleOpenSettings}
             className="md:hidden"
           />

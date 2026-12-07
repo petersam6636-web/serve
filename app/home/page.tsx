@@ -49,7 +49,11 @@ async function AuthenticatedHome({
 }) {
   const { view } = await searchParams;
   const initialView: ChatView =
-    view === "settings" ? "settings" : "conversation";
+    view === "settings"
+      ? "settings"
+      : view === "update"
+        ? "update"
+        : "conversation";
 
   const cookieStore = await cookies();
   const supabase = await createSupabaseServerClient();

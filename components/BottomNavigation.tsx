@@ -5,17 +5,12 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 
-import gsap from "gsap";
-import { useGSAP } from "@gsap/react";
-
 import {
   House,
   RefreshCw,
   Settings,
 } from "lucide-react";
 import { getThemeSnapshot, subscribeToTheme } from "@/lib/theme";
-
-gsap.registerPlugin(useGSAP);
 
 export type BottomNavigationTab = "home" | "update" | "settings";
 
@@ -26,6 +21,7 @@ type BottomNavigationProps = {
   className?: string;
   activeTab?: BottomNavigationTab;
   onHomeClick?: () => void;
+  onUpdateClick?: () => void;
   onSettingsClick?: () => void;
 };
 
@@ -36,17 +32,17 @@ const BottomNavigation = ({
   className = "",
   activeTab,
   onHomeClick,
+  onUpdateClick,
   onSettingsClick,
 }: BottomNavigationProps) => {
   const pathname = usePathname();
   const router = useRouter();
   const [isDark, setIsDark] = useState(false);
   const [pendingIndex, setPendingIndex] = useState<number | null>(null);
-
-  const navigationRef = useRef<HTMLDivElement>(null);
-  const indicatorRef = useRef<HTMLSpanElement>(null);
-  const navigationInProgressRef = useRef(false);
-  const indicatorInitializedRef = useRef(false);
+  const pendingNavigationRef = useRef<{
+    action: () => void;
+  } | null>(null);
+  const navigationTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
@@ -67,6 +63,7 @@ const BottomNavigation = ({
       tab: "update" as const,
       href: updateHref,
       icon: RefreshCw,
+      onClick: onUpdateClick,
     },
     {
       name: "Settings",
@@ -87,70 +84,46 @@ const BottomNavigation = ({
   const activeIndex = foundIndex === -1 ? 0 : foundIndex;
 
   useEffect(() => {
-    router.prefetch(homeHref);
-    router.prefetch(updateHref);
-    if (settingsHref !== "/settings") router.prefetch(settingsHref);
-  }, [homeHref, router, settingsHref, updateHref]);
-
-  useEffect(() => {
     const timer = window.setTimeout(() => {
       delete document.documentElement.dataset.pageDirection;
     }, 250);
     return () => window.clearTimeout(timer);
   }, [pathname]);
 
-  useEffect(() => {
-    if (pendingIndex !== null && activeIndex === pendingIndex) {
-      setPendingIndex(null);
-    }
-  }, [activeIndex, pendingIndex]);
+  const completeNavigation = () => {
+    const pending = pendingNavigationRef.current;
+    if (!pending) return;
 
-  /**
-   * Move the liquid indicator.
-   *
-   * 0 = 0%
-   * 1 = 100%
-   * 2 = 200%
-   *
-   * Each 100% moves the indicator by its own width.
-   */
-  const animateIndicator = (position: number, onComplete?: () => void) => {
-    if (!indicatorRef.current) {
-      onComplete?.();
-      return;
+    pendingNavigationRef.current = null;
+    if (navigationTimerRef.current !== null) {
+      window.clearTimeout(navigationTimerRef.current);
+      navigationTimerRef.current = null;
     }
 
-    const safePosition = Math.max(
-      0,
-      Math.min(position, navigationItems.length - 1)
-    );
-
-    gsap.to(indicatorRef.current, {
-      xPercent: safePosition * 100,
-      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-        ? 0
-        : 0.1,
-      ease: "power2.inOut",
-      overwrite: "auto",
-      onComplete,
-    });
+    setPendingIndex(null);
+    pending.action();
   };
 
   const selectNavigationItem = (index: number, action: () => void) => {
-    if (navigationInProgressRef.current) return;
+    if (pendingNavigationRef.current) return;
     if (index === activeIndex) {
       action();
       return;
     }
 
-    navigationInProgressRef.current = true;
     document.documentElement.dataset.pageDirection =
       index > activeIndex ? "next" : "previous";
+    pendingNavigationRef.current = { action };
     setPendingIndex(index);
-    animateIndicator(index, () => {
-      navigationInProgressRef.current = false;
-      action();
-    });
+
+    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+      completeNavigation();
+    } else {
+      navigationTimerRef.current = window.setTimeout(
+        completeNavigation,
+        80
+      );
+    }
   };
 
   const activateNavigationItem = (index: number) => {
@@ -166,22 +139,13 @@ const BottomNavigation = ({
     });
   };
 
-  // Animate whenever the active route changes
-  useGSAP(
-    () => {
-      if (!indicatorRef.current) return;
-      if (!indicatorInitializedRef.current) {
-        gsap.set(indicatorRef.current, { xPercent: activeIndex * 100 });
-        indicatorInitializedRef.current = true;
-        return;
+  useEffect(
+    () => () => {
+      if (navigationTimerRef.current !== null) {
+        window.clearTimeout(navigationTimerRef.current);
       }
-      if (pendingIndex !== null) return;
-      animateIndicator(activeIndex);
     },
-    {
-      scope: navigationRef,
-      dependencies: [activeIndex, pendingIndex],
-    }
+    []
   );
 
   return (
@@ -198,14 +162,24 @@ const BottomNavigation = ({
       >
         {/* Navigation track */}
         <div
-          ref={navigationRef}
           className="relative isolate flex w-full items-center"
         >
           {/* Animated liquid glass indicator */}
           <span
-            ref={indicatorRef}
             aria-hidden="true"
-            className={`pointer-events-none absolute left-0 top-0 z-0 h-full w-[calc(100%/3)] overflow-hidden rounded-full border backdrop-blur-xl ${
+            onTransitionEnd={(event) => {
+              if (
+                event.target === event.currentTarget &&
+                event.propertyName === "transform" &&
+                pendingNavigationRef.current
+              ) {
+                completeNavigation();
+              }
+            }}
+            style={{
+              transform: `translateX(${(pendingIndex ?? activeIndex) * 100}%)`,
+            }}
+            className={`bottom-nav-indicator pointer-events-none absolute left-0 top-0 z-0 h-full w-[calc(100%/3)] overflow-hidden rounded-full border backdrop-blur-xl ${
               isDark
                 ? "border-[#A78BFA]/25 bg-gradient-to-br from-[#302844] via-[#201A35] to-[#151225] shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_5px_20px_rgba(0,0,0,0.24)]"
                 : "border-[#7C3AED]/15 bg-gradient-to-br from-white via-[#F8F7FC] to-[#F1EDFA] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_5px_20px_rgba(34,20,66,0.1)]"
@@ -245,7 +219,7 @@ const BottomNavigation = ({
                     size={19}
                     strokeWidth={isActive ? 2.3 : 1.8}
                     className={`
-                      transition-all duration-100
+                      transition-all duration-[80ms]
                       ${isActive
                         ? isDark
                           ? "scale-110 text-[#F5F3FF] drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]"
@@ -258,7 +232,7 @@ const BottomNavigation = ({
                   <span
                     className={`
                       text-[10px] font-medium tracking-wide
-                      transition-all duration-100
+                      transition-all duration-[80ms]
                       ${isActive
                         ? isDark
                           ? "font-semibold text-[#F5F3FF]"
@@ -277,7 +251,7 @@ const BottomNavigation = ({
                 gap-0.5 rounded-full
                 px-2 py-2
                 outline-none
-                transition-colors duration-100
+                transition-colors duration-[80ms]
                 focus-visible:ring-2 ${
                   isDark
                     ? "focus-visible:ring-[#A78BFA]/70"

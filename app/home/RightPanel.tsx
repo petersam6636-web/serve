@@ -19,6 +19,7 @@ import {
   Volume2,
   Eye,
   CircleDot,
+  RefreshCw,
   Check,
   CheckCheck,
   Lock,
@@ -797,6 +798,55 @@ export default function RightPanel({
     ? null
     : viewedMember?.phone_number;
 
+  if (view === "update") {
+    return (
+      <section
+        key={view}
+        className={`page-navigation-enter fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
+      >
+        <header className="flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8">
+          <button
+            type="button"
+            onClick={onBack}
+            aria-label="Back to conversations"
+            className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+              isDark
+                ? "text-[#C4B5FD] hover:bg-[#201A35]"
+                : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+            }`}
+          >
+            <ArrowLeft size={21} />
+          </button>
+          <div>
+            <h2 className="text-base font-bold">Updates</h2>
+            <p className={`text-xs ${subtleText}`}>
+              News and improvements from ServeNext
+            </p>
+          </div>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 pb-28 md:p-8">
+          <section
+            className={`mx-auto mt-2 max-w-3xl rounded-3xl border p-6 shadow-sm sm:p-8 ${
+              isDark
+                ? "border-[#302844] bg-[#151225]"
+                : "border-[#E8E2F0] bg-white"
+            }`}
+          >
+            <div className="flex size-12 items-center justify-center rounded-2xl bg-[#F1EDFA] text-[#7C3AED] dark:bg-[#201A35] dark:text-[#C4B5FD]">
+              <RefreshCw size={22} aria-hidden="true" />
+            </div>
+            <h3 className="mt-5 text-lg font-semibold">You&apos;re up to date</h3>
+            <p className={`mt-2 max-w-lg text-sm leading-6 ${subtleText}`}>
+              There are no updates to show right now. Check back here for new
+              features and announcements.
+            </p>
+          </section>
+        </div>
+      </section>
+    );
+  }
+
   // ==========================================
   // SETTINGS VIEW
   // ==========================================
@@ -804,7 +854,8 @@ export default function RightPanel({
   if (view === "settings") {
     return (
       <section
-        className={`fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
+        key={view}
+        className={`page-navigation-enter fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
       >
         {/* SETTINGS HEADER */}
 
@@ -1363,7 +1414,8 @@ export default function RightPanel({
   if (view === "create-group") {
     return (
       <section
-        className={`fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
+        key={view}
+        className={`page-navigation-enter fixed inset-0 z-[80] flex h-[100dvh] w-full min-w-0 flex-col overflow-hidden ${panelBackground}`}
       >
         <header
           className="flex h-[76px] shrink-0 items-center gap-3 px-5 md:px-8"
@@ -1677,7 +1729,8 @@ export default function RightPanel({
   if (!chat) {
     return (
       <section
-        className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center overflow-hidden pb-24 md:pb-0 ${panelBackground}`}
+        key={view}
+        className={`page-navigation-enter relative flex h-full min-w-0 flex-1 flex-col items-center justify-center overflow-hidden pb-24 md:pb-0 ${panelBackground}`}
       >
         <div
           className={`absolute inset-0 opacity-30 ${
@@ -1755,7 +1808,8 @@ export default function RightPanel({
 
   return (
     <section
-      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+      key={view}
+      className={`page-navigation-enter flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
     >
       {/* CHAT HEADER */}
 
