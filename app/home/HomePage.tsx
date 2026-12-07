@@ -232,6 +232,7 @@ export default function HomePage({
           id: member.user_id,
           title: member.full_name?.trim() || member.email || "Member",
           subtitle: member.email,
+          avatarUrl: member.profile_image ?? null,
           kind: "member" as const,
           preview:
             activity?.preview ??
@@ -249,6 +250,10 @@ export default function HomePage({
       const groupChats: ChatListItem[] = groups.map((group) => {
         const activity = chatActivity[group.id];
         const groupMemberIds = groupMemberIdsById[group.id] ?? [];
+        const hasLoadedGroupMembers = Object.prototype.hasOwnProperty.call(
+          groupMemberIdsById,
+          group.id
+        );
         const isCurrentUserOnline =
           groupMemberIds.includes(authenticatedUserId) &&
           preferencesLoaded &&
@@ -262,11 +267,14 @@ export default function HomePage({
           kind: "group" as const,
           preview: activity?.preview ?? group.description ?? "Group conversation",
           lastMessageAt: activity?.lastMessageAt ?? group.created_at ?? null,
-          membersCount: groupMemberIds.length,
-          onlineMembersCount:
-            groupMemberIds.filter((memberId) =>
-              presence.onlineUserIds.has(memberId)
-            ).length + (isCurrentUserOnline ? 1 : 0),
+          membersCount: hasLoadedGroupMembers
+            ? groupMemberIds.length
+            : undefined,
+          onlineMembersCount: !hasLoadedGroupMembers || groupMembersError
+            ? undefined
+            : groupMemberIds.filter((memberId) =>
+                presence.onlineUserIds.has(memberId)
+              ).length + (isCurrentUserOnline ? 1 : 0),
         };
       });
 
@@ -293,6 +301,7 @@ export default function HomePage({
       preferences.showOnlineStatus,
       presence.onlineUserIds,
       presence.ownStatusError,
+      groupMembersError,
       unreadSummaries,
       chatActivity,
       presence.onlineUserIds,
@@ -1168,7 +1177,12 @@ export default function HomePage({
             preferences={preferences}
             showDeleteHint={showDeleteHint}
             presenceLoading={presence.isLoading}
-            presenceError={presence.error}
+            presenceError={
+              presence.error ??
+              (groupMembersError
+                ? "Group online status is temporarily unavailable."
+                : null)
+            }
             ownPresenceError={presence.ownStatusError}
             presenceNow={presence.now}
             onBack={handleBack}

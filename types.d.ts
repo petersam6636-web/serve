@@ -441,3 +441,15 @@ export interface GetConversationResponse {
   conversation_id: string;
   messages: Message[];
 }
+
+
+// the group tbale name 
+//   conversationMessageReads: "conversation_message_reads",
+export interface ConversationMessageRead {
+  id: string;
+  conversation_id: string;
+  user_id: string;
+  is_read: boolean;
+  read_at: string | null;
+  created_at: string;
+}

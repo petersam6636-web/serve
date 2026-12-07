@@ -209,7 +209,7 @@ export default function LeftPanel({
 
   return (
     <aside
-      className={`flex h-full w-full flex-col overflow-hidden ${
+      className={`flex h-full w-full flex-col overflow-hidden pb-24 md:pb-0 ${
         isDark
           ? "bg-[#090714] text-white"
           : "bg-white text-slate-900"
@@ -363,7 +363,7 @@ export default function LeftPanel({
 
       {/* FILTERS */}
 
-      <div className="flex items-center gap-2 px-5 pb-4">
+      <div className="flex items-center gap-2 overflow-x-auto px-5 pb-4">
         {filters.map((item) => {
           const active = filter === item.id;
 
@@ -372,7 +372,7 @@ export default function LeftPanel({
               type="button"
               key={item.id}
               onClick={() => setFilter(item.id)}
-              className={`rounded-full px-4 py-2 text-xs font-semibold transition ${
+              className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition ${
                 active
                   ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/20"
                   : isDark
@@ -484,31 +484,42 @@ export default function LeftPanel({
               )}
             </div>
 
-            <h3 className="text-sm font-semibold">
-              {search
-                ? "No results found"
-                : filter === "unread"
-                  ? "No unread conversations"
-                  : filter === "groups"
-                  ? "No groups yet"
-                  : filter === "members"
-                    ? "No linked members"
-                    : "No linked members yet"}
-            </h3>
+            {filter === "unread" && unreadError ? (
+              <p
+                role="alert"
+                className="max-w-[240px] text-xs leading-5 text-red-600"
+              >
+                Could not load unread messages: {unreadError}
+              </p>
+            ) : (
+              <>
+                <h3 className="text-sm font-semibold">
+                  {search
+                    ? "No results found"
+                    : filter === "unread"
+                      ? "No unread conversations"
+                      : filter === "groups"
+                        ? "No groups yet"
+                        : filter === "members"
+                          ? "No linked members"
+                          : "No linked members yet"}
+                </h3>
 
-            <p
-              className={`mt-2 max-w-[220px] text-xs leading-5 ${
-                isDark
-                  ? "text-emerald-100/50"
-                  : "text-slate-500"
-              }`}
-            >
-              {search
-                ? "Try searching with another name."
-                : filter === "unread"
-                  ? "New messages will appear here."
-                  : "Members connected to your account will appear here."}
-            </p>
+                <p
+                  className={`mt-2 max-w-[220px] text-xs leading-5 ${
+                    isDark
+                      ? "text-emerald-100/50"
+                      : "text-slate-500"
+                  }`}
+                >
+                  {search
+                    ? "Try searching with another name."
+                    : filter === "unread"
+                      ? "New messages will appear here."
+                      : "Members connected to your account will appear here."}
+                </p>
+              </>
+            )}
           </div>
         ) : (
           <>
@@ -631,7 +642,9 @@ export default function LeftPanel({
                                 : "text-slate-400"
                             }`}
                           >
-                            {chat.membersCount} members
+                            {typeof chat.onlineMembersCount === "number"
+                              ? `${chat.onlineMembersCount} online · ${chat.membersCount} members`
+                              : `${chat.membersCount} members`}
                           </p>
                         )}
                     </div>

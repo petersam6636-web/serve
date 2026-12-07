@@ -11,6 +11,7 @@ export type ChatKind = "member" | "group" | "support";
 export interface ChatUser {
   id: string;
   name: string;
+  email?: string | null;
   avatarUrl?: string | null;
   avatarPath?: string | null;
 }

@@ -28,6 +28,7 @@ import {
   Trash2,
   UploadCloud,
   Camera,
+  X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
@@ -384,6 +385,15 @@ export default function RightPanel({
   }, [currentUser.avatarUrl, profileImageFile]);
 
   useEffect(() => {
+    if (!selectedProfileId) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setSelectedProfileId(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [selectedProfileId]);
+
+  useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
       behavior: "smooth",
       block: "end",
@@ -398,6 +408,7 @@ export default function RightPanel({
 
   useEffect(() => {
     setSendError(null);
+    setSelectedProfileId(null);
     setContextMenuMessageId(null);
     setPendingPermanentDeleteId(null);
     setMessageMenuAnchor(null);
@@ -662,6 +673,35 @@ export default function RightPanel({
     setGroupLogo(file);
   };
 
+  const saveProfile = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!onUpdateProfile || isSavingProfile) return;
+
+    setProfileError(null);
+    setProfileNotice(null);
+    setIsSavingProfile(true);
+    try {
+      const updatedProfile = await onUpdateProfile(
+        profileName,
+        profileImageFile
+      );
+      setProfileName(updatedProfile.name);
+      setProfileImageFile(null);
+      setProfileNotice(
+        updatedProfile.warning ?? "Your profile has been updated."
+      );
+    } catch (error) {
+      console.error("Could not save your profile:", error);
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : "Could not save your profile. Please try again."
+      );
+    } finally {
+      setIsSavingProfile(false);
+    }
+  };
+
   const submitGroup = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!onCreateGroup || isCreatingGroup) return;
@@ -714,6 +754,22 @@ export default function RightPanel({
   const subtleText = isDark
     ? "text-emerald-100/50"
     : "text-slate-500";
+  const viewedMember = members.find(
+    (member) => member.user_id === selectedProfileId
+  );
+  const isViewingCurrentUser = selectedProfileId === currentUser.id;
+  const viewedProfileName = isViewingCurrentUser
+    ? currentUser.name
+    : viewedMember?.full_name || viewedMember?.email || "Group member";
+  const viewedProfileAvatar = isViewingCurrentUser
+    ? currentUser.avatarUrl
+    : viewedMember?.profile_image;
+  const viewedProfileEmail = isViewingCurrentUser
+    ? currentUser.email
+    : viewedMember?.email;
+  const viewedProfilePhone = isViewingCurrentUser
+    ? null
+    : viewedMember?.phone_number;
 
   // ==========================================
   // SETTINGS VIEW
@@ -755,7 +811,7 @@ export default function RightPanel({
 
         {/* SETTINGS CONTENT */}
 
-        <div className="min-h-0 flex-1 overflow-y-auto p-5 md:p-8">
+        <div className="min-h-0 flex-1 overflow-y-auto p-5 pb-28 md:p-8 md:pb-8">
           <div className="mx-auto max-w-3xl space-y-7">
             {/* PROFILE */}
 
@@ -764,33 +820,117 @@ export default function RightPanel({
                 Your account
               </h3>
 
-              <div
-                className={`flex items-center gap-4 rounded-2xl border p-5 ${
+              <form
+                onSubmit={saveProfile}
+                className={`rounded-2xl border p-5 ${
                   isDark
                     ? "border-[#302844] bg-[#151225]"
                     : "border-slate-200 bg-white"
                 }`}
               >
-                <Avatar
-                  name={currentUser.name}
-                  url={currentUser.avatarUrl}
-                  size="large"
+                <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
+                  <div className="flex items-center gap-4">
+                    <button
+                      type="button"
+                      onClick={() => profileImageInputRef.current?.click()}
+                      aria-label="Change profile photo"
+                      className="group relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                    >
+                      <Avatar
+                        name={profileName || currentUser.name}
+                        url={profileImagePreview}
+                        size="large"
+                      />
+                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                        <Camera size={19} />
+                      </span>
+                    </button>
+                    <div className="min-w-0">
+                      <p className="truncate font-bold">
+                        {currentUser.name}
+                      </p>
+                      <p className={`mt-1 text-xs ${subtleText}`}>
+                        Change your profile photo and display name
+                      </p>
+                    </div>
+                    <ShieldCheck
+                      size={19}
+                      className="ml-auto shrink-0 text-emerald-600 dark:text-[#A78BFA]"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <input
+                    ref={profileImageInputRef}
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp"
+                    className="sr-only"
+                    aria-label="Upload a profile photo"
+                    onChange={(event) => {
+                      const file = event.currentTarget.files?.[0] ?? null;
+                      event.currentTarget.value = "";
+                      setProfileError(null);
+                      setProfileNotice(null);
+                      if (
+                        file &&
+                        !["image/jpeg", "image/png", "image/webp"].includes(
+                          file.type
+                        )
+                      ) {
+                        setProfileImageFile(null);
+                        setProfileError("Choose a JPEG, PNG, or WEBP image.");
+                        return;
+                      }
+                      if (file && file.size > 5 * 1024 * 1024) {
+                        setProfileImageFile(null);
+                        setProfileError("Your profile image must be 5 MB or smaller.");
+                        return;
+                      }
+                      setProfileImageFile(file);
+                    }}
+                  />
+                </div>
+
+                <label
+                  htmlFor="profile-display-name"
+                  className="mb-2 mt-5 block text-sm font-semibold"
+                >
+                  Display name
+                </label>
+                <input
+                  id="profile-display-name"
+                  value={profileName}
+                  onChange={(event) => setProfileName(event.target.value)}
+                  maxLength={80}
+                  required
+                  className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                    isDark
+                      ? "border-[#302844] bg-[#090714] text-[#F5F3FF]"
+                      : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329]"
+                  }`}
                 />
 
-                <div className="min-w-0 flex-1">
-                  <h4 className="truncate font-bold">
-                    {currentUser.name}
-                  </h4>
-
-                  <p className={`mt-1 text-xs ${subtleText}`}>
-                    ServeNext account
+                {(profileError || profileNotice) && (
+                  <p
+                    className={`mt-3 text-sm ${
+                      profileError ? "text-red-500" : "text-emerald-600"
+                    }`}
+                    role={profileError ? "alert" : "status"}
+                  >
+                    {profileError || profileNotice}
                   </p>
-                </div>
+                )}
 
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-emerald-50 text-emerald-600 dark:bg-[#201A35]">
-                  <ShieldCheck size={19} />
+                <div className="mt-5 flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={!onUpdateProfile || isSavingProfile || !profileName.trim()}
+                    className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    {isSavingProfile ? "Saving..." : "Save profile"}
+                  </button>
                 </div>
-              </div>
+              </form>
             </section>
 
             {/* MEMBER LINK */}
@@ -1430,7 +1570,7 @@ export default function RightPanel({
   if (!chat) {
     return (
       <section
-        className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center overflow-hidden ${panelBackground}`}
+        className={`relative flex h-full min-w-0 flex-1 flex-col items-center justify-center overflow-hidden pb-24 md:pb-0 ${panelBackground}`}
       >
         <div
           className={`absolute inset-0 opacity-30 ${
@@ -1508,7 +1648,7 @@ export default function RightPanel({
 
   return (
     <section
-      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden ${panelBackground}`}
+      className={`flex h-full min-w-0 flex-1 flex-col overflow-hidden pb-24 md:pb-0 ${panelBackground}`}
     >
       {/* CHAT HEADER */}
 
@@ -1528,11 +1668,23 @@ export default function RightPanel({
           <ArrowLeft size={21} />
         </button>
 
-        <Avatar
-          name={chat.title}
-          url={chat.avatarUrl}
-          online={chat.kind === "member" && chat.isOnline}
-        />
+        {chat.kind === "member" ? (
+          <button
+            type="button"
+            aria-label={`View ${chat.title}'s profile`}
+            aria-haspopup="dialog"
+            onClick={() => setSelectedProfileId(chat.id)}
+            className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+          >
+            <Avatar
+              name={chat.title}
+              url={chat.avatarUrl}
+              online={chat.isOnline}
+            />
+          </button>
+        ) : (
+          <Avatar name={chat.title} url={chat.avatarUrl} />
+        )}
 
         <div className="min-w-0 flex-1">
           <h2 className="truncate text-sm font-bold">
@@ -1558,8 +1710,12 @@ export default function RightPanel({
             >
               {chat.kind === "group"
                 ? typeof chat.membersCount === "number"
-                  ? `${chat.membersCount} members`
-                  : "Group conversation"
+                  ? typeof chat.onlineMembersCount === "number"
+                    ? `${chat.onlineMembersCount} online · ${chat.membersCount} members`
+                    : `${chat.membersCount} members`
+                  : presenceError
+                    ? "Online count unavailable"
+                    : "Group conversation"
                 : chat.kind === "member"
                   ? chat.isOnline
                     ? "Online"
@@ -1757,13 +1913,26 @@ export default function RightPanel({
                       }}
                     >
                       {chat.kind === "group" && (
-                        <p
-                          className={`mb-1.5 border-b pb-1 text-[11px] font-semibold ${
+                        <button
+                          type="button"
+                          aria-haspopup="dialog"
+                          aria-label={`View ${
+                            message.sender_name ||
+                            (isMine
+                              ? currentUser.name
+                              : members.find(
+                                  (member) =>
+                                    member.user_id === message.sender_id
+                                )?.full_name) ||
+                            "group member"
+                          }'s profile`}
+                          onClick={() => setSelectedProfileId(message.sender_id)}
+                          className={`mb-1.5 border-b pb-1 text-left text-[11px] font-semibold ${
                             isMine
-                              ? "border-white/20 text-white/85"
+                              ? "border-white/20 text-white/85 hover:text-white"
                               : isDark
-                                ? "border-[#302844] text-violet-300"
-                                : "border-[#E8E2F0] text-violet-700"
+                                ? "border-[#302844] text-violet-300 hover:text-violet-200"
+                                : "border-[#E8E2F0] text-violet-700 hover:text-violet-800"
                           }`}
                         >
                           {message.sender_name ||
@@ -1774,7 +1943,7 @@ export default function RightPanel({
                                     member.user_id === message.sender_id
                                 )?.full_name) ||
                             "Group member"}
-                        </p>
+                        </button>
                       )}
 
                       {chat.kind !== "group" &&
@@ -2045,6 +2214,85 @@ export default function RightPanel({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {selectedProfileId && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setSelectedProfileId(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="member-profile-title"
+            className={`w-full max-w-sm rounded-3xl border p-6 shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2 id="member-profile-title" className="text-base font-bold">
+                  Profile
+                </h2>
+                <p className={`mt-1 text-xs ${subtleText}`}>
+                  Contact details
+                </p>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                aria-label="Close profile"
+                onClick={() => setSelectedProfileId(null)}
+                className={`flex size-9 items-center justify-center rounded-full transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mt-6 flex flex-col items-center text-center">
+              <Avatar
+                name={viewedProfileName}
+                url={viewedProfileAvatar}
+                size="large"
+              />
+              <h3 className="mt-3 max-w-full truncate text-lg font-bold">
+                {viewedProfileName}
+              </h3>
+            </div>
+
+            <div
+              className={`mt-5 space-y-3 rounded-2xl p-4 text-sm ${
+                isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+              }`}
+            >
+              {viewedProfileEmail && (
+                <div>
+                  <p className={`text-xs ${subtleText}`}>Email</p>
+                  <p className="mt-1 break-all">{viewedProfileEmail}</p>
+                </div>
+              )}
+              {viewedProfilePhone && (
+                <div>
+                  <p className={`text-xs ${subtleText}`}>Phone</p>
+                  <p className="mt-1">{viewedProfilePhone}</p>
+                </div>
+              )}
+              {!viewedProfileEmail && !viewedProfilePhone && (
+                <p className={subtleText}>No additional profile details are available.</p>
+              )}
+            </div>
+          </section>
         </div>
       )}
     </section>

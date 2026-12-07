@@ -92,6 +92,7 @@ async function AuthenticatedHome() {
       (typeof metadataName === "string" && metadataName.trim()
         ? metadataName.trim()
         : user.email ?? "You"),
+    email: user.email ?? null,
     avatarPath: profile?.profile_image ?? null,
     avatarUrl,
   };
