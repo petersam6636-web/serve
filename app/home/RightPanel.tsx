@@ -1084,7 +1084,11 @@ export default function RightPanel({
             type="button"
             onClick={onBack}
             aria-label="Back to conversations"
-            className="flex h-10 w-10 items-center justify-center rounded-xl text-emerald-600 transition hover:bg-emerald-50"
+            className={`flex h-10 w-10 items-center justify-center rounded-xl transition ${
+              isDark
+                ? "text-[#C4B5FD] hover:bg-[#201A35]"
+                : "text-[#7C3AED] hover:bg-[#F1EDFA]"
+            }`}
           >
             <ArrowLeft size={21} />
           </button>
