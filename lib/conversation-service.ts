@@ -5,6 +5,8 @@ import type {
   Json,
   MessageAttachment,
   Message,
+  GroupMessage,
+  SendGroupMessageParams,
   ConversationGroupRow as ConversationGroupRecord,
 } from "@/types";
 import type { ChatInputPayload } from "@/components/ChatInput";
@@ -102,6 +104,17 @@ function parseMessage(value: unknown): Message {
     is_read: isRead,
     created_at: createdAt,
     ...(typeof updatedAt === "string" ? { updated_at: updatedAt } : {}),
+  };
+}
+
+function parseGroupMessage(value: unknown): GroupMessage {
+  if (!isRecord(value)) {
+    throw new Error("The group message RPC returned invalid message data.");
+  }
+
+  return {
+    ...value,
+    ...parseMessage(value),
   };
 }
 
@@ -1010,6 +1023,29 @@ export async function markConversationMessagesRead(
   }
 }
 
+export async function markGroupConversationAsRead(
+  conversationId: string,
+  userId: string
+): Promise<void> {
+  if (!conversationId.trim() || !userId.trim()) {
+    throw new Error("A group conversation and user are required.");
+  }
+
+  const { error } = await supabase
+    .from(TABLES.CONVERSATION_MESSAGE_READS)
+    .update({
+      is_read: true,
+      read_at: new Date().toISOString(),
+    })
+    .eq("conversation_id", conversationId)
+    .eq("user_id", userId);
+
+  if (error) {
+    console.error("Could not mark group messages as read:", error);
+    throw new Error(formatSupabaseError(error));
+  }
+}
+
 export async function sendConversationMessage(
   conversationId: string,
   senderId: string,
@@ -1095,6 +1131,133 @@ export async function sendConversationMessage(
 
       if (cleanupError) {
         console.error("Could not clean up uploaded attachments:", cleanupError);
+      }
+    }
+
+    throw error;
+  }
+}
+
+export async function sendGroupMessage(
+  params: SendGroupMessageParams,
+  files: File[] = []
+): Promise<GroupMessage[]> {
+  const conversationId = params.conversation_id.trim();
+  if (!conversationId) {
+    throw new Error("Group conversation ID is required.");
+  }
+
+  if (!Array.isArray(params.member_ids) || params.member_ids.length === 0) {
+    throw new Error("Group member IDs are required.");
+  }
+
+  const memberIds = [
+    ...new Set(
+      params.member_ids
+        .filter((id): id is string => typeof id === "string")
+        .map((id) => id.trim())
+        .filter(Boolean)
+    ),
+  ];
+  if (memberIds.length === 0) {
+    throw new Error("No valid group member IDs were provided.");
+  }
+
+  let attachments: Json[];
+  if (params.attachments === undefined || params.attachments === null) {
+    attachments = [];
+  } else if (Array.isArray(params.attachments)) {
+    attachments = [...params.attachments];
+  } else {
+    throw new Error("Group message attachments must be an array.");
+  }
+
+  const hasContent =
+    typeof params.content === "string" && params.content.trim().length > 0;
+  if (!hasContent && attachments.length === 0 && files.length === 0) {
+    throw new Error("Message content or attachments are required.");
+  }
+
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
+
+  if (authError) {
+    console.error("Could not verify the current user:", authError);
+    throw new Error(authError.message);
+  }
+  if (!user) {
+    throw new Error("You must be logged in to send a group message.");
+  }
+  if (!memberIds.includes(user.id)) {
+    throw new Error("The authenticated user must be included in the group members.");
+  }
+
+  const uploadedPaths: string[] = [];
+  let rpcSucceeded = false;
+
+  try {
+    for (const file of files) {
+      const safeName = file.name.replace(/[\\/\u0000-\u001f]/g, "_");
+      const path = `${user.id}/${conversationId}/${crypto.randomUUID()}-${safeName}`;
+      const contentType = file.type || "application/octet-stream";
+      const { error: uploadError } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .upload(path, file, {
+          cacheControl: "3600",
+          contentType,
+          upsert: false,
+        });
+
+      if (uploadError) {
+        console.error("Group message attachment upload failed:", uploadError);
+        throw new Error(
+          `Could not upload "${file.name}": ${formatSupabaseError(uploadError)}`
+        );
+      }
+
+      uploadedPaths.push(path);
+      attachments.push({
+        path,
+        name: file.name,
+        content_type: contentType,
+        size: file.size,
+      });
+    }
+
+    const { data, error } = await supabase.rpc("send_group_message", {
+      p_conversation_id: conversationId,
+      p_content: params.content,
+      p_member_ids: memberIds,
+      p_name: params.name?.trim() || null,
+      p_attachments: attachments,
+      p_user_delete: params.user_delete ?? false,
+      p_link_delete: params.link_delete ?? false,
+    });
+
+    if (error) {
+      console.error("Send group message error:", error);
+      throw new Error(formatSupabaseError(error));
+    }
+
+    rpcSucceeded = true;
+    if (!Array.isArray(data)) {
+      console.error("Invalid group message response:", data);
+      throw new Error("The database returned an invalid group message response.");
+    }
+
+    return data.map((item: unknown) => parseGroupMessage(item));
+  } catch (error) {
+    if (!rpcSucceeded && uploadedPaths.length > 0) {
+      const { error: cleanupError } = await supabase.storage
+        .from(ATTACHMENTS_BUCKET)
+        .remove(uploadedPaths);
+      if (cleanupError) {
+        console.error(
+          "Could not clean up uploaded group message attachments:",
+          cleanupError
+        );
       }
     }
 

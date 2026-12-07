@@ -27,8 +27,10 @@ import {
   getRecentConversationSummaries,
   getUnreadConversationSummaries,
   hydrateRealtimeMessage,
+  markGroupConversationAsRead,
   markConversationMessagesRead,
   sendConversationMessage,
+  sendGroupMessage,
   deleteConversationMessage,
 } from "@/lib/conversation-service";
 import { createGroup } from "@/lib/actions/createGroup";
@@ -106,6 +108,7 @@ function toChatMessage(
   if (isMine ? message.user_delete : message.link_delete) return null;
 
   return {
+    ...message,
     id: message.id,
     sender_id: message.sender_id,
     content: message.content,
@@ -701,19 +704,28 @@ export default function HomePage({
         );
 
         try {
-          await markConversationMessagesRead(
-            conversation.conversation_id,
-            authenticatedUserId
-          );
+          if (selectedChat?.kind === "group") {
+            await markGroupConversationAsRead(
+              conversation.conversation_id,
+              authenticatedUserId
+            );
+          } else {
+            await markConversationMessagesRead(
+              conversation.conversation_id,
+              authenticatedUserId
+            );
+          }
           if (!active) return;
 
           setMessages(
             sortedMessages(
-              conversation.messages.map((message) =>
-                message.sender_id === authenticatedUserId
-                  ? message
-                  : { ...message, is_read: true }
-              )
+              selectedChat?.kind === "group"
+                ? conversation.messages
+                : conversation.messages.map((message) =>
+                    message.sender_id === authenticatedUserId
+                      ? message
+                      : { ...message, is_read: true }
+                  )
             )
           );
           void getUnreadConversationSummaries(authenticatedUserId)
@@ -806,10 +818,15 @@ export default function HomePage({
               const markAsRead =
                 message.sender_id === authenticatedUserId
                   ? Promise.resolve()
-                  : markConversationMessagesRead(
-                      conversationId,
-                      authenticatedUserId
-                    );
+                  : selectedChat?.kind === "group"
+                    ? markGroupConversationAsRead(
+                        conversationId,
+                        authenticatedUserId
+                      )
+                    : markConversationMessagesRead(
+                        conversationId,
+                        authenticatedUserId
+                      );
 
               void markAsRead
                 .then(() =>
@@ -857,6 +874,7 @@ export default function HomePage({
     authenticatedUserId,
     conversationId,
     selectedChatId,
+    selectedChat?.kind,
     updateChatActivity,
   ]);
 
@@ -896,11 +914,70 @@ export default function HomePage({
       throw new Error("The conversation is still loading. Please try again.");
     }
 
+    if (selectedChat?.kind === "group") {
+      const groupMemberIds = groupMemberIdsById[recipientUserId];
+      if (!groupMemberIds) {
+        throw new Error("Group members are still loading. Please try again.");
+      }
+
+      const memberIds = [...new Set(groupMemberIds)];
+      if (!memberIds.includes(authenticatedUserId)) {
+        throw new Error("Your account is not listed as a member of this group.");
+      }
+
+      const groupMessages = await sendGroupMessage(
+        {
+          conversation_id: recipientUserId,
+          member_ids: memberIds,
+          content: payload.content.trim() || null,
+          name: currentUser.name,
+        },
+        payload.attachments
+      );
+
+      const currentMessageIds = new Set(messages.map((message) => message.id));
+      const newGroupMessages = groupMessages.filter(
+        (message) => !currentMessageIds.has(message.id)
+      );
+      const hydratedGroupMessages = await Promise.all(
+        newGroupMessages.map(async (message) => ({
+          ...message,
+          ...(await hydrateRealtimeMessage(message)),
+        }))
+      );
+      const visibleMessages = toVisibleChatMessages(
+        hydratedGroupMessages,
+        authenticatedUserId
+      );
+
+      const latestGroupMessage = mostRecentMessage(groupMessages);
+      if (latestGroupMessage) {
+        updateChatActivity(recipientUserId, latestGroupMessage);
+      }
+
+      setMessages((current) => {
+        const messagesById = new Map(
+          current.map((message) => [message.id, message])
+        );
+        for (const message of visibleMessages) {
+          if (!messagesById.has(message.id)) {
+            messagesById.set(message.id, message);
+          }
+        }
+
+        return [...messagesById.values()].sort(
+          (left, right) =>
+            new Date(left.created_at).getTime() -
+            new Date(right.created_at).getTime()
+        );
+      });
+      return;
+    }
+
     const sentMessage = await sendConversationMessage(
       conversationId,
       authenticatedUserId,
-      payload,
-      selectedChat?.kind === "group" ? currentUser.name : undefined
+      payload
     );
     updateChatActivity(recipientUserId, sentMessage);
     const visibleMessage = toChatMessage(sentMessage, authenticatedUserId);

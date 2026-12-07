@@ -437,6 +437,21 @@ export interface Message {
   updated_at?: string;
 }
 
+export interface SendGroupMessageParams {
+  conversation_id: string;
+  sender_id?: never;
+  member_ids: string[];
+  content: string | null;
+  name?: string | null;
+  attachments?: Json;
+  user_delete?: boolean;
+  link_delete?: boolean;
+}
+
+export interface GroupMessage extends Message {
+  [field: string]: unknown;
+}
+
 export interface GetConversationResponse {
   conversation_id: string;
   messages: Message[];
