@@ -46,6 +46,8 @@ const BottomNavigation = ({
   const navigationRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const navigationInProgressRef = useRef(false);
+  const indicatorInitializedRef = useRef(false);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
@@ -86,6 +88,19 @@ const BottomNavigation = ({
   const activeIndex = foundIndex === -1 ? 0 : foundIndex;
 
   useEffect(() => {
+    router.prefetch(homeHref);
+    router.prefetch(updateHref);
+    if (settingsHref !== "/settings") router.prefetch(settingsHref);
+  }, [homeHref, router, settingsHref, updateHref]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      delete document.documentElement.dataset.pageDirection;
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [pathname]);
+
+  useEffect(() => {
     if (pendingIndex !== null && activeIndex === pendingIndex) {
       setPendingIndex(null);
     }
@@ -115,7 +130,7 @@ const BottomNavigation = ({
       xPercent: safePosition * 100,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
-        : 0.4,
+        : 0.2,
       ease: "power2.inOut",
       overwrite: "auto",
       onComplete,
@@ -130,6 +145,8 @@ const BottomNavigation = ({
     }
 
     navigationInProgressRef.current = true;
+    document.documentElement.dataset.pageDirection =
+      index > activeIndex ? "next" : "previous";
     setPendingIndex(index);
     animateIndicator(index, () => {
       navigationInProgressRef.current = false;
@@ -137,14 +154,87 @@ const BottomNavigation = ({
     });
   };
 
+  const activateNavigationItem = (index: number) => {
+    const item = navigationItems[index];
+    if (!item) return;
+
+    selectNavigationItem(index, () => {
+      if (item.onClick) {
+        item.onClick();
+      } else {
+        router.push(item.href, { scroll: false });
+      }
+    });
+  };
+
+  useEffect(() => {
+    const onTouchStart = (event: TouchEvent) => {
+      if (
+        !window.matchMedia("(max-width: 767px)").matches ||
+        event.touches.length !== 1
+      ) {
+        touchStartRef.current = null;
+        return;
+      }
+
+      if (
+        event.target instanceof Element &&
+        event.target.closest(
+          "input, textarea, select, [contenteditable='true'], [role='dialog']"
+        )
+      ) {
+        touchStartRef.current = null;
+        return;
+      }
+
+      const touch = event.touches[0];
+      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
+    };
+
+    const onTouchEnd = (event: TouchEvent) => {
+      const start = touchStartRef.current;
+      touchStartRef.current = null;
+      if (!start || event.changedTouches.length !== 1) return;
+
+      const touch = event.changedTouches[0];
+      const deltaX = touch.clientX - start.x;
+      const deltaY = touch.clientY - start.y;
+      if (
+        Math.abs(deltaX) < 64 ||
+        Math.abs(deltaY) > 80 ||
+        Math.abs(deltaX) < Math.abs(deltaY) * 1.25
+      ) {
+        return;
+      }
+
+      const targetIndex = activeIndex + (deltaX < 0 ? 1 : -1);
+      if (targetIndex < 0 || targetIndex >= navigationItems.length) return;
+      activateNavigationItem(targetIndex);
+    };
+
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchend", onTouchEnd, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onTouchStart);
+      document.removeEventListener("touchend", onTouchEnd);
+    };
+  }, [activeIndex, homeHref, onHomeClick, onSettingsClick, settingsHref, updateHref]);
+
   // Animate whenever the active route changes
   useGSAP(
     () => {
+      if (!indicatorRef.current) return;
+      if (!indicatorInitializedRef.current) {
+        gsap.set(indicatorRef.current, { xPercent: activeIndex * 100 });
+        indicatorInitializedRef.current = true;
+        return;
+      }
+      if (pendingIndex !== null) return;
       animateIndicator(activeIndex);
     },
     {
       scope: navigationRef,
-      dependencies: [activeIndex],
+      dependencies: [activeIndex, pendingIndex],
     }
   );
 
@@ -257,7 +347,7 @@ const BottomNavigation = ({
                     aria-label={item.name}
                     aria-current={isActive ? "page" : undefined}
                     onClick={() =>
-                      selectNavigationItem(index, () => item.onClick?.())
+                      activateNavigationItem(index)
                     }
                     className={itemClassName}
                   >
@@ -282,9 +372,14 @@ const BottomNavigation = ({
                       }
 
                       event.preventDefault();
-                      selectNavigationItem(index, () => {
-                        router.push(item.href);
-                      });
+                      const destination = new URL(item.href, window.location.href);
+                      if (
+                        destination.pathname === pathname &&
+                        destination.search === window.location.search
+                      ) {
+                        return;
+                      }
+                      activateNavigationItem(index);
                     }}
                     className={itemClassName}
                   >

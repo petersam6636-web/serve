@@ -4,7 +4,7 @@ import BottomNavigation from "@/components/BottomNavigation";
 
 export default function UpdatePage() {
   return (
-    <main className="min-h-[100dvh] bg-[#F8F7FC] px-5 pb-28 pt-8 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF] md:pb-8">
+    <main className="page-navigation-enter touch-pan-y min-h-[100dvh] bg-[#F8F7FC] px-5 pb-28 pt-8 text-[#191329] dark:bg-[#090714] dark:text-[#F5F3FF] md:pb-8">
       <div className="mx-auto max-w-3xl">
         <Link
           href="/home"

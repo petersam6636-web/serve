@@ -1162,7 +1162,7 @@ export default function HomePage({
   return (
     <main
       data-theme={theme}
-      className={`h-[100dvh] w-full overflow-hidden p-0 ${
+      className={`page-navigation-enter touch-pan-y h-[100dvh] w-full overflow-hidden p-0 ${
         theme === "dark"
           ? "bg-[#090714]"
           : "bg-[#F8F7FC]"

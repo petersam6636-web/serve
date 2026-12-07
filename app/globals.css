@@ -20,6 +20,38 @@
   animation: chat-pop-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
+@keyframes page-navigation-next {
+  from {
+    opacity: 0.75;
+    transform: translateX(14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+@keyframes page-navigation-previous {
+  from {
+    opacity: 0.75;
+    transform: translateX(-14px);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.page-navigation-enter {
+  animation: page-navigation-next 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+html[data-page-direction="previous"] .page-navigation-enter {
+  animation-name: page-navigation-previous;
+}
+
 @media (min-width: 768px) {
   .chat-messages-scrollbar {
     scrollbar-width: thin;
@@ -60,6 +92,10 @@
 
 @media (prefers-reduced-motion: reduce) {
   .chat-pop-in {
+    animation: none;
+  }
+
+  .page-navigation-enter {
     animation: none;
   }
 }
