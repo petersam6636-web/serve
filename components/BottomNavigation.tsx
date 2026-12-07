@@ -299,7 +299,7 @@ const BottomNavigation = ({
                     size={19}
                     strokeWidth={isActive ? 2.3 : 1.8}
                     className={`
-                      transition-all duration-300
+                      transition-all duration-200
                       ${isActive
                         ? isDark
                           ? "scale-110 text-[#F5F3FF] drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]"
@@ -312,7 +312,7 @@ const BottomNavigation = ({
                   <span
                     className={`
                       text-[10px] font-medium tracking-wide
-                      transition-all duration-300
+                      transition-all duration-200
                       ${isActive
                         ? isDark
                           ? "font-semibold text-[#F5F3FF]"
@@ -331,7 +331,7 @@ const BottomNavigation = ({
                 gap-0.5 rounded-full
                 px-2 py-2
                 outline-none
-                transition-colors duration-300
+                transition-colors duration-200
                 focus-visible:ring-2 ${
                   isDark
                     ? "focus-visible:ring-[#A78BFA]/70"
