@@ -9,6 +9,7 @@ import {
   Users,
   Headphones,
   MoreVertical,
+  X,
 } from "lucide-react";
 
 import type {
@@ -30,8 +31,6 @@ interface LeftPanelProps {
 
   error?: string | null;
 
-  unreadError?: string | null;
-
   activityError?: string | null;
 
   onSelectChat: (chatId: string) => void;
@@ -40,8 +39,6 @@ interface LeftPanelProps {
 
   onNewGroup?: () => void;
 }
-
-type FilterType = "all" | "unread" | "members" | "groups";
 
 function getInitials(name: string): string {
   return name
@@ -89,10 +86,14 @@ function Avatar({
   name: string;
   url?: string | null;
   online?: boolean;
-  size?: "normal" | "small";
+  size?: "normal" | "small" | "large";
 }) {
   const dimensions =
-    size === "small" ? "h-10 w-10" : "h-12 w-12";
+    size === "large"
+      ? "h-20 w-20 text-xl"
+      : size === "small"
+        ? "h-10 w-10"
+        : "h-12 w-12";
 
   return (
     <div className="relative shrink-0">
@@ -125,7 +126,6 @@ export default function LeftPanel({
   theme,
   isLoading = false,
   error,
-  unreadError,
   activityError,
   onSelectChat,
   onNewChat,
@@ -133,10 +133,8 @@ export default function LeftPanel({
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
+  const [profileChat, setProfileChat] = useState<ChatListItem | null>(null);
   const menuRef = useRef<HTMLDivElement>(null);
-
-  const [filter, setFilter] =
-    useState<FilterType>("all");
 
   const isDark = theme === "dark";
 
@@ -165,43 +163,41 @@ export default function LeftPanel({
     };
   }, [menuOpen]);
 
+  useEffect(() => {
+    if (!profileChat) return;
+
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setProfileChat(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [profileChat]);
+
   const filteredChats = useMemo(() => {
     const normalizedSearch = search
       .trim()
       .toLowerCase();
 
     return chats.filter((chat) => {
-      const matchesSearch =
+      return (
         chat.title.toLowerCase().includes(normalizedSearch) ||
-        (chat.subtitle ?? "")
-          .toLowerCase()
-          .includes(normalizedSearch);
-
-      const isGroup = chat.kind === "group";
-      const matchesFilter =
-        filter === "all" ||
-        (filter === "unread" && (chat.unreadCount ?? 0) > 0) ||
-        (filter === "members" && !isGroup) ||
-        (filter === "groups" && isGroup);
-
-      return matchesSearch && matchesFilter;
+        (chat.subtitle ?? "").toLowerCase().includes(normalizedSearch)
+      );
     });
-  }, [chats, search, filter]);
-
-  const unreadTotal = chats.reduce(
-    (total, chat) => total + (chat.unreadCount ?? 0),
-    0
-  );
-
-  const filters: {
-    id: FilterType;
-    label: string;
-  }[] = [
-    { id: "all", label: "All" },
-    { id: "unread", label: "Unread" },
-    { id: "members", label: "Members" },
-    { id: "groups", label: "Groups" },
-  ];
+  }, [chats, search]);
+  const profileStatus = profileChat
+    ? profileChat.kind === "group"
+      ? typeof profileChat.onlineMembersCount === "number"
+        ? `${profileChat.onlineMembersCount} online · ${
+            profileChat.membersCount ?? 0
+          } members`
+        : `${profileChat.membersCount ?? 0} members`
+      : profileChat.isOnline
+        ? "Online now"
+        : profileChat.lastSeenAt
+          ? `Last seen ${formatChatTime(profileChat.lastSeenAt)}`
+          : "Offline"
+    : "";
 
   return (
     <aside
@@ -332,8 +328,8 @@ export default function LeftPanel({
             onChange={(event) =>
               setSearch(event.target.value)
             }
-            placeholder="Search members..."
-            aria-label="Search members"
+            placeholder="Search conversations..."
+            aria-label="Search conversations"
             className={`w-full bg-transparent text-sm outline-none placeholder:text-slate-400 ${
               isDark
                 ? "text-white"
@@ -341,41 +337,6 @@ export default function LeftPanel({
             }`}
           />
         </div>
-      </div>
-
-      {/* FILTERS */}
-
-      <div className="flex items-center gap-2 overflow-x-auto px-5 pb-4">
-        {filters.map((item) => {
-          const active = filter === item.id;
-
-          return (
-            <button
-              type="button"
-              key={item.id}
-              onClick={() => setFilter(item.id)}
-              className={`shrink-0 rounded-full px-3 py-2 text-xs font-semibold transition ${
-                active
-                  ? "bg-emerald-600 text-white shadow-sm shadow-emerald-600/20"
-                  : isDark
-                    ? "bg-[#151225] text-emerald-100/70 hover:bg-[#201A35]"
-                    : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-              }`}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-
-        {unreadTotal > 0 && (
-          <span
-            className={`ml-auto text-xs ${
-              isDark ? "text-[#A78BFA]" : "text-[#7C3AED]"
-            }`}
-          >
-            {unreadTotal} unread
-          </span>
-        )}
       </div>
 
       {/* SECTION TITLE */}
@@ -388,7 +349,7 @@ export default function LeftPanel({
               : "text-slate-400"
           }`}
         >
-          Members
+          Conversations
         </h2>
 
         <span
@@ -459,60 +420,25 @@ export default function LeftPanel({
                   : "bg-emerald-50 text-emerald-600"
               }`}
             >
-              {filter === "groups" ? (
-                <Users size={25} />
-              ) : (
-                <MessageCircle size={25} />
-              )}
+              <MessageCircle size={25} />
             </div>
 
-            {filter === "unread" && unreadError ? (
-              <p
-                role="alert"
-                className="max-w-[240px] text-xs leading-5 text-red-600"
-              >
-                Could not load unread messages: {unreadError}
-              </p>
-            ) : (
-              <>
-                <h3 className="text-sm font-semibold">
-                  {search
-                    ? "No results found"
-                    : filter === "unread"
-                      ? "No unread conversations"
-                      : filter === "groups"
-                        ? "No groups yet"
-                        : filter === "members"
-                          ? "No linked members"
-                          : "No linked members yet"}
-                </h3>
+            <h3 className="text-sm font-semibold">
+              {search ? "No results found" : "No conversations yet"}
+            </h3>
 
-                <p
-                  className={`mt-2 max-w-[220px] text-xs leading-5 ${
-                    isDark
-                      ? "text-emerald-100/50"
-                      : "text-slate-500"
-                  }`}
-                >
-                  {search
-                    ? "Try searching with another name."
-                    : filter === "unread"
-                      ? "New messages will appear here."
-                      : "Members connected to your account will appear here."}
-                </p>
-              </>
-            )}
+            <p
+              className={`mt-2 max-w-[220px] text-xs leading-5 ${
+                isDark ? "text-emerald-100/50" : "text-slate-500"
+              }`}
+            >
+              {search
+                ? "Try searching with another name."
+                : "Members and groups connected to your account will appear here."}
+            </p>
           </div>
         ) : (
           <>
-            {unreadError && (
-              <p
-                role="alert"
-                className="mx-3 mb-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
-              >
-                Could not load unread messages: {unreadError}
-              </p>
-            )}
             {activityError && (
               <p
                 role="alert"
@@ -527,12 +453,20 @@ export default function LeftPanel({
                   selectedChatId === chat.id;
 
                 const unread = chat.unreadCount ?? 0;
+                const isGroup = chat.kind === "group";
+                const status = isGroup
+                  ? typeof chat.onlineMembersCount === "number"
+                    ? `${chat.onlineMembersCount} online · ${chat.membersCount ?? 0} members`
+                    : `${chat.membersCount ?? 0} members`
+                  : chat.isOnline
+                    ? "Online now"
+                    : chat.lastSeenAt
+                      ? `Last seen ${formatChatTime(chat.lastSeenAt)}`
+                      : "Offline";
 
                 return (
-                  <button
-                    type="button"
+                  <div
                     key={chat.id}
-                    onClick={() => onSelectChat(chat.id)}
                     className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
                       active
                         ? isDark
@@ -543,13 +477,26 @@ export default function LeftPanel({
                           : "hover:bg-slate-50"
                     }`}
                   >
-                    <Avatar
-                      name={chat.title}
-                      url={chat.avatarUrl}
-                      online={chat.isOnline}
-                    />
+                    <button
+                      type="button"
+                      aria-label={`View ${chat.title} profile`}
+                      aria-haspopup="dialog"
+                      onClick={() => setProfileChat(chat)}
+                      className="shrink-0 rounded-full outline-none transition hover:scale-[1.03] focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                    >
+                      <Avatar
+                        name={chat.title}
+                        url={chat.avatarUrl}
+                        online={!isGroup && chat.isOnline}
+                      />
+                    </button>
 
-                    <div className="min-w-0 flex-1">
+                    <button
+                      type="button"
+                      onClick={() => onSelectChat(chat.id)}
+                      aria-pressed={active}
+                      className="min-w-0 flex-1 text-left"
+                    >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex min-w-0 items-center gap-2">
                           <span className="truncate text-sm font-semibold">
@@ -629,8 +576,8 @@ export default function LeftPanel({
                               : `${chat.membersCount} members`}
                           </p>
                         )}
-                    </div>
-                  </button>
+                    </button>
+                  </div>
                 );
               })}
             </div>
@@ -638,7 +585,117 @@ export default function LeftPanel({
         )}
       </div>
 
-      {/* FOOTER */}
+      {profileChat && (
+        <div
+          className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) setProfileChat(null);
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="conversation-profile-title"
+            className={`chat-pop-in w-full max-w-sm rounded-3xl border p-6 shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <h2
+                  id="conversation-profile-title"
+                  className="text-base font-bold"
+                >
+                  {profileChat.kind === "group"
+                    ? "Group details"
+                    : "Member profile"}
+                </h2>
+                <p className={`mt-1 text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                  {profileChat.kind === "group"
+                    ? "Group conversation"
+                    : profileStatus}
+                </p>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                aria-label="Close profile"
+                onClick={() => setProfileChat(null)}
+                className={`flex size-9 items-center justify-center rounded-full transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div className="mt-6 flex flex-col items-center text-center">
+              <Avatar
+                name={profileChat.title}
+                url={profileChat.avatarUrl}
+                size="large"
+              />
+              <h3 className="mt-3 max-w-full truncate text-lg font-bold">
+                {profileChat.title}
+              </h3>
+            </div>
+
+            <div
+              className={`mt-5 space-y-3 rounded-2xl p-4 text-sm ${
+                isDark ? "bg-[#090714]" : "bg-[#F8F7FC]"
+              }`}
+            >
+              {profileChat.kind === "group" ? (
+                <>
+                  <div>
+                    <p className={`text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                      Description
+                    </p>
+                    <p className="mt-1 break-words">
+                      {profileChat.subtitle || "No group description"}
+                    </p>
+                  </div>
+                  <div>
+                    <p className={`text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                      Members
+                    </p>
+                    <p className="mt-1">{profileStatus}</p>
+                  </div>
+                </>
+              ) : (
+                <>
+                  <div>
+                    <p className={`text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                      Email
+                    </p>
+                    <p className="mt-1 break-all">
+                      {profileChat.subtitle || "No email available"}
+                    </p>
+                  </div>
+                  {profileChat.phoneNumber && (
+                    <div>
+                      <p className={`text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                        Phone
+                      </p>
+                      <p className="mt-1">{profileChat.phoneNumber}</p>
+                    </div>
+                  )}
+                  <div>
+                    <p className={`text-xs ${isDark ? "text-[#AAA3BB]" : "text-[#706B80]"}`}>
+                      Status
+                    </p>
+                    <p className="mt-1">{profileStatus}</p>
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+        </div>
+      )}
 
     </aside>
   );

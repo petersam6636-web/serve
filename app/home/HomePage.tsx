@@ -235,6 +235,7 @@ export default function HomePage({
           id: member.user_id,
           title: member.full_name?.trim() || member.email || "Member",
           subtitle: member.email,
+          phoneNumber: member.phone_number ?? null,
           avatarUrl: member.profile_image ?? null,
           kind: "member" as const,
           preview:
@@ -1211,9 +1212,6 @@ export default function HomePage({
             theme={theme}
             isLoading={isLoadingChats}
             error={chatsError}
-            unreadError={
-              unreadError === LIVE_CHAT_LIST_ERROR ? null : unreadError
-            }
             activityError={
               activityError === LIVE_CHAT_LIST_ERROR ? null : activityError
             }

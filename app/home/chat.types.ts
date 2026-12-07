@@ -20,6 +20,7 @@ export interface ChatListItem {
   id: string;
   title: string;
   subtitle?: string | null;
+  phoneNumber?: string | null;
   avatarUrl?: string | null;
   kind: ChatKind;
   lastMessageAt?: string | null;

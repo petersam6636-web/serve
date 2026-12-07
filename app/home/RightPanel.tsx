@@ -19,7 +19,6 @@ import {
   Volume2,
   Eye,
   CircleDot,
-  ShieldCheck,
   Check,
   CheckCheck,
   Lock,
@@ -28,6 +27,7 @@ import {
   Trash2,
   UploadCloud,
   Camera,
+  Pencil,
   X,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
@@ -336,6 +336,7 @@ export default function RightPanel({
   const [profileError, setProfileError] = useState<string | null>(null);
   const [profileNotice, setProfileNotice] = useState<string | null>(null);
   const [isSavingProfile, setIsSavingProfile] = useState(false);
+  const [isProfileEditorOpen, setIsProfileEditorOpen] = useState(false);
   const [selectedProfileId, setSelectedProfileId] = useState<string | null>(
     null
   );
@@ -385,13 +386,21 @@ export default function RightPanel({
   }, [currentUser.avatarUrl, profileImageFile]);
 
   useEffect(() => {
-    if (!selectedProfileId) return;
+    if (!selectedProfileId && !isProfileEditorOpen) return;
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setSelectedProfileId(null);
+      if (event.key !== "Escape") return;
+      if (isProfileEditorOpen) {
+        setIsProfileEditorOpen(false);
+        setProfileName(currentUser.name);
+        setProfileImageFile(null);
+        setProfileError(null);
+      } else {
+        setSelectedProfileId(null);
+      }
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [selectedProfileId]);
+  }, [currentUser.name, isProfileEditorOpen, selectedProfileId]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -690,6 +699,7 @@ export default function RightPanel({
       setProfileNotice(
         updatedProfile.warning ?? "Your profile has been updated."
       );
+      setIsProfileEditorOpen(false);
     } catch (error) {
       console.error("Could not save your profile:", error);
       setProfileError(
@@ -700,6 +710,22 @@ export default function RightPanel({
     } finally {
       setIsSavingProfile(false);
     }
+  };
+
+  const closeProfileEditor = () => {
+    if (isSavingProfile) return;
+    setIsProfileEditorOpen(false);
+    setProfileName(currentUser.name);
+    setProfileImageFile(null);
+    setProfileError(null);
+  };
+
+  const openProfileEditor = () => {
+    setProfileName(currentUser.name);
+    setProfileImageFile(null);
+    setProfileError(null);
+    setProfileNotice(null);
+    setIsProfileEditorOpen(true);
   };
 
   const submitGroup = async (event: FormEvent<HTMLFormElement>) => {
@@ -820,99 +846,38 @@ export default function RightPanel({
                 Your account
               </h3>
 
-              <form
-                onSubmit={saveProfile}
+              <div
                 className={`rounded-2xl border p-5 ${
                   isDark
                     ? "border-[#302844] bg-[#151225]"
                     : "border-slate-200 bg-white"
                 }`}
               >
-                <div className="flex flex-col gap-5 sm:flex-row sm:items-center">
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={() => profileImageInputRef.current?.click()}
-                      aria-label="Change profile photo"
-                      className="group relative shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
-                    >
-                      <Avatar
-                        name={profileName || currentUser.name}
-                        url={profileImagePreview}
-                        size="large"
-                      />
-                      <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
-                        <Camera size={19} />
-                      </span>
-                    </button>
-                    <div className="min-w-0">
-                      <p className="truncate font-bold">
-                        {currentUser.name}
-                      </p>
-                      <p className={`mt-1 text-xs ${subtleText}`}>
-                        Change your profile photo and display name
-                      </p>
-                    </div>
-                    <ShieldCheck
-                      size={19}
-                      className="ml-auto shrink-0 text-emerald-600 dark:text-[#A78BFA]"
-                      aria-hidden="true"
-                    />
-                  </div>
-
-                  <input
-                    ref={profileImageInputRef}
-                    type="file"
-                    accept="image/jpeg,image/png,image/webp"
-                    className="sr-only"
-                    aria-label="Upload a profile photo"
-                    onChange={(event) => {
-                      const file = event.currentTarget.files?.[0] ?? null;
-                      event.currentTarget.value = "";
-                      setProfileError(null);
-                      setProfileNotice(null);
-                      if (
-                        file &&
-                        !["image/jpeg", "image/png", "image/webp"].includes(
-                          file.type
-                        )
-                      ) {
-                        setProfileImageFile(null);
-                        setProfileError("Choose a JPEG, PNG, or WEBP image.");
-                        return;
-                      }
-                      if (file && file.size > 5 * 1024 * 1024) {
-                        setProfileImageFile(null);
-                        setProfileError("Your profile image must be 5 MB or smaller.");
-                        return;
-                      }
-                      setProfileImageFile(file);
-                    }}
+                <div className="flex items-center gap-4">
+                  <Avatar
+                    name={currentUser.name}
+                    url={currentUser.avatarUrl}
+                    size="large"
                   />
+                  <div className="min-w-0 flex-1">
+                    <p className="truncate font-bold">{currentUser.name}</p>
+                    <p className={`mt-1 truncate text-xs ${subtleText}`}>
+                      {currentUser.email || "Update your display name and photo"}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={openProfileEditor}
+                    disabled={!onUpdateProfile}
+                    className="inline-flex shrink-0 items-center gap-2 rounded-xl border border-[#7C3AED]/20 bg-[#F1EDFA] px-3 py-2.5 text-sm font-semibold text-[#6D28D9] transition hover:bg-[#E9DDFB] disabled:cursor-not-allowed disabled:opacity-50 dark:border-[#A78BFA]/25 dark:bg-[#201A35] dark:text-[#C4B5FD] dark:hover:bg-[#302844]"
+                  >
+                    <Pencil size={15} aria-hidden="true" />
+                    Edit profile
+                  </button>
                 </div>
-
-                <label
-                  htmlFor="profile-display-name"
-                  className="mb-2 mt-5 block text-sm font-semibold"
-                >
-                  Display name
-                </label>
-                <input
-                  id="profile-display-name"
-                  value={profileName}
-                  onChange={(event) => setProfileName(event.target.value)}
-                  maxLength={80}
-                  required
-                  className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
-                    isDark
-                      ? "border-[#302844] bg-[#090714] text-[#F5F3FF]"
-                      : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329]"
-                  }`}
-                />
-
                 {(profileError || profileNotice) && (
                   <p
-                    className={`mt-3 text-sm ${
+                    className={`mt-4 text-sm ${
                       profileError ? "text-red-500" : "text-emerald-600"
                     }`}
                     role={profileError ? "alert" : "status"}
@@ -920,17 +885,7 @@ export default function RightPanel({
                     {profileError || profileNotice}
                   </p>
                 )}
-
-                <div className="mt-5 flex justify-end">
-                  <button
-                    type="submit"
-                    disabled={!onUpdateProfile || isSavingProfile || !profileName.trim()}
-                    className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    {isSavingProfile ? "Saving..." : "Save profile"}
-                  </button>
-                </div>
-              </form>
+              </div>
             </section>
 
             {/* MEMBER LINK */}
@@ -1008,6 +963,158 @@ export default function RightPanel({
                   )}
                 </div>
               </div>
+
+              {isProfileEditorOpen && (
+                <div
+                  className="fixed inset-0 z-[120] flex items-center justify-center bg-black/55 p-4"
+                  onClick={(event) => {
+                    if (event.target === event.currentTarget) closeProfileEditor();
+                  }}
+                >
+                  <section
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="edit-profile-title"
+                    className={`chat-pop-in w-full max-w-md rounded-3xl border p-6 shadow-2xl ${
+                      isDark
+                        ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                        : "border-[#E8E2F0] bg-white text-[#191329]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2 id="edit-profile-title" className="text-lg font-bold">
+                          Edit your profile
+                        </h2>
+                        <p className={`mt-1 text-sm ${subtleText}`}>
+                          Choose how your name and photo appear to others.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Close profile editor"
+                        onClick={closeProfileEditor}
+                        disabled={isSavingProfile}
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${
+                          isDark
+                            ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                            : "text-[#706B80] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <form onSubmit={saveProfile} className="mt-6">
+                      <input
+                        ref={profileImageInputRef}
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp"
+                        className="sr-only"
+                        aria-label="Upload a profile photo"
+                        onChange={(event) => {
+                          const file = event.currentTarget.files?.[0] ?? null;
+                          event.currentTarget.value = "";
+                          setProfileError(null);
+                          setProfileNotice(null);
+                          if (
+                            file &&
+                            !["image/jpeg", "image/png", "image/webp"].includes(
+                              file.type
+                            )
+                          ) {
+                            setProfileImageFile(null);
+                            setProfileError("Choose a JPEG, PNG, or WEBP image.");
+                            return;
+                          }
+                          if (file && file.size > 5 * 1024 * 1024) {
+                            setProfileImageFile(null);
+                            setProfileError("Your profile image must be 5 MB or smaller.");
+                            return;
+                          }
+                          setProfileImageFile(file);
+                        }}
+                      />
+
+                      <div className="flex flex-col items-center">
+                        <button
+                          type="button"
+                          onClick={() => profileImageInputRef.current?.click()}
+                          aria-label="Change profile photo"
+                          className="group relative rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+                        >
+                          <Avatar
+                            name={profileName || currentUser.name}
+                            url={profileImagePreview}
+                            size="large"
+                          />
+                          <span className="absolute inset-0 flex items-center justify-center rounded-full bg-black/45 text-white opacity-0 transition group-hover:opacity-100 group-focus-visible:opacity-100">
+                            <Camera size={19} />
+                          </span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => profileImageInputRef.current?.click()}
+                          className="mt-3 text-sm font-semibold text-[#7C3AED] hover:underline dark:text-[#C4B5FD]"
+                        >
+                          Change photo
+                        </button>
+                      </div>
+
+                      <label
+                        htmlFor="profile-display-name"
+                        className="mb-2 mt-6 block text-sm font-semibold"
+                      >
+                        Display name
+                      </label>
+                      <input
+                        id="profile-display-name"
+                        value={profileName}
+                        onChange={(event) => setProfileName(event.target.value)}
+                        maxLength={80}
+                        required
+                        className={`w-full rounded-xl border px-4 py-3 text-sm outline-none transition focus:border-[#7C3AED] focus:ring-2 focus:ring-[#7C3AED]/15 ${
+                          isDark
+                            ? "border-[#302844] bg-[#090714] text-[#F5F3FF]"
+                            : "border-[#E8E2F0] bg-[#F8F7FC] text-[#191329]"
+                        }`}
+                      />
+
+                      {profileError && (
+                        <p className="mt-3 break-words text-sm text-red-500" role="alert">
+                          {profileError}
+                        </p>
+                      )}
+
+                      <div className="mt-6 flex justify-end gap-3">
+                        <button
+                          type="button"
+                          onClick={closeProfileEditor}
+                          disabled={isSavingProfile}
+                          className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                            isDark
+                              ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                              : "text-[#706B80] hover:bg-[#F1EDFA]"
+                          }`}
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="submit"
+                          disabled={
+                            !onUpdateProfile ||
+                            isSavingProfile ||
+                            !profileName.trim()
+                          }
+                          className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          {isSavingProfile ? "Saving..." : "Save changes"}
+                        </button>
+                      </div>
+                    </form>
+                  </section>
+                </div>
+              )}
             </section>
 
             {/* APPEARANCE */}

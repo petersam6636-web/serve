@@ -77,7 +77,11 @@ export async function updateCurrentProfile(
       }
     }
     console.error("Could not load the current profile:", existingProfileError);
-    throw new Error("Could not load your profile. Please try again.");
+    throw new Error(
+      `Could not load your profile: ${existingProfileError.message}${
+        existingProfileError.code ? ` (${existingProfileError.code})` : ""
+      }`
+    );
   }
 
   const { data: savedProfile, error: saveError } = await supabase
@@ -100,7 +104,11 @@ export async function updateCurrentProfile(
       }
     }
     console.error("Could not save profile changes:", saveError);
-    throw new Error("Could not save your profile changes. Please try again.");
+    throw new Error(
+      `Could not save your profile changes: ${saveError.message}${
+        saveError.code ? ` (${saveError.code})` : ""
+      }`
+    );
   }
 
   let warning: string | undefined;

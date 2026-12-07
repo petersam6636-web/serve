@@ -103,7 +103,7 @@ const BottomNavigation = ({
       xPercent: safePosition * 100,
       duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
         ? 0
-        : 0.5,
+        : 0.4,
       ease: "power2.inOut",
       overwrite: "auto",
     });
