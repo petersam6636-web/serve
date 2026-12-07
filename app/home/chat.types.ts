@@ -6,7 +6,7 @@ import type {
 
 export type ChatTheme = "light" | "dark";
 export type ChatView = "conversation" | "settings" | "create-group";
-export type ChatKind = "member" | "group" | "group-preview" | "support";
+export type ChatKind = "member" | "group" | "support";
 
 export interface ChatUser {
   id: string;

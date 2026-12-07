@@ -109,6 +109,7 @@ function toChatMessage(
     attachments: getMessageAttachments(message),
     created_at: message.created_at,
     delivery_status: message.is_read ? "read" : undefined,
+    sender_name: message.name ?? null,
   };
 }
 
@@ -205,14 +206,15 @@ export default function HomePage({
       });
 
       const groupChats: ChatListItem[] = groups.map((group) => {
+        const activity = chatActivity[group.id];
         return {
           id: group.id,
           title: group.name,
           subtitle: group.description ?? null,
           avatarUrl: group.group_logo ?? null,
-          kind: "group-preview" as const,
-          preview: group.description || "Group chat coming soon",
-          lastMessageAt: group.created_at ?? null,
+          kind: "group" as const,
+          preview: activity?.preview ?? group.description ?? "Group conversation",
+          lastMessageAt: activity?.lastMessageAt ?? group.created_at ?? null,
         };
       });
 
@@ -830,7 +832,8 @@ export default function HomePage({
     const sentMessage = await sendConversationMessage(
       conversationId,
       authenticatedUserId,
-      payload
+      payload,
+      selectedChat?.kind === "group" ? currentUser.name : undefined
     );
     updateChatActivity(recipientUserId, sentMessage);
     const visibleMessage = toChatMessage(sentMessage, authenticatedUserId);

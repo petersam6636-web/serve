@@ -181,7 +181,7 @@ export default function LeftPanel({
           .toLowerCase()
           .includes(normalizedSearch);
 
-      const isGroup = chat.kind === "group" || chat.kind === "group-preview";
+      const isGroup = chat.kind === "group";
       const matchesFilter =
         filter === "all" ||
         (filter === "members" && !isGroup) ||
@@ -533,12 +533,6 @@ export default function LeftPanel({
                   <button
                     type="button"
                     key={chat.id}
-                    disabled={chat.kind === "group-preview"}
-                    title={
-                      chat.kind === "group-preview"
-                        ? "Group messaging is not available yet"
-                        : undefined
-                    }
                     onClick={() => onSelectChat(chat.id)}
                     className={`flex w-full items-center gap-3 rounded-2xl p-3 text-left transition ${
                       active
@@ -548,10 +542,6 @@ export default function LeftPanel({
                         : isDark
                           ? "hover:bg-[#151225]"
                           : "hover:bg-slate-50"
-                    } ${
-                      chat.kind === "group-preview"
-                        ? "cursor-default"
-                        : ""
                     }`}
                   >
                     <Avatar
@@ -567,17 +557,11 @@ export default function LeftPanel({
                             {chat.title}
                           </span>
 
-                          {(chat.kind === "group" ||
-                            chat.kind === "group-preview") && (
+                          {chat.kind === "group" && (
                             <Users
                               size={13}
                               className="shrink-0 text-emerald-500"
                             />
-                          )}
-                          {chat.kind === "group-preview" && (
-                            <span className="shrink-0 rounded-full bg-violet-100 px-1.5 py-0.5 text-[9px] font-semibold text-violet-700 dark:bg-[#302844] dark:text-violet-200">
-                              Soon
-                            </span>
                           )}
 
                           {chat.kind === "support" && (
@@ -612,8 +596,7 @@ export default function LeftPanel({
                           }`}
                         >
                           {chat.preview ||
-                            (chat.kind === "group" ||
-                            chat.kind === "group-preview"
+                            (chat.kind === "group"
                               ? "Group conversation"
                               : chat.kind === "support"
                                 ? "Support conversation"

@@ -1656,20 +1656,28 @@ export default function RightPanel({
                         : "items-start"
                     } flex flex-col`}
                   >
-                    {!isMine &&
-                      chat.kind === "group" &&
-                      message.sender_name && (
-                        <span
-                          className={`mb-1 ml-2 text-[11px] font-semibold ${subtleText}`}
-                        >
-                          {message.sender_name}
-                        </span>
-                      )}
+                    {!isMine && chat.kind === "group" && (
+                      <span
+                        className={`mb-1 ml-2 text-[11px] font-semibold ${
+                          isDark ? "text-violet-300" : "text-violet-700"
+                        }`}
+                      >
+                        {message.sender_name ||
+                          members.find(
+                            (member) => member.user_id === message.sender_id
+                          )?.full_name ||
+                          "Group member"}
+                      </span>
+                    )}
 
                     <div
                       className={`group relative select-none rounded-2xl px-4 py-3 shadow-sm ${
                         isMine
-                          ? "rounded-br-md bg-emerald-600 text-white"
+                          ? `rounded-br-md ${
+                              chat.kind === "group"
+                                ? "bg-violet-600"
+                                : "bg-emerald-600"
+                            } text-white`
                           : isDark
                             ? "rounded-bl-md border border-[#302844] bg-[#151225] text-white"
                             : "rounded-bl-md border border-slate-100 bg-white text-slate-800"

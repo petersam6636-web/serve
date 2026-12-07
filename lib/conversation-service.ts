@@ -58,6 +58,7 @@ function parseMessage(value: unknown): Message {
   const id = value.id;
   const conversationId = value.conversation_id;
   const senderId = value.sender_id;
+  const name = value.name;
   const contentValue = value.content;
   const attachments = value.attachments;
   const userDelete = value.user_delete;
@@ -79,6 +80,7 @@ function parseMessage(value: unknown): Message {
     typeof id !== "string" ||
     typeof conversationId !== "string" ||
     typeof senderId !== "string" ||
+    (name !== undefined && name !== null && typeof name !== "string") ||
     !Array.isArray(attachments) ||
     (userDelete !== undefined && typeof userDelete !== "boolean") ||
     (linkDelete !== undefined && typeof linkDelete !== "boolean") ||
@@ -92,6 +94,7 @@ function parseMessage(value: unknown): Message {
     id,
     conversation_id: conversationId,
     sender_id: senderId,
+    name: typeof name === "string" ? name : null,
     content,
     attachments: attachments.map(parseAttachment),
     user_delete: userDelete === true,
@@ -951,7 +954,8 @@ export async function markConversationMessagesRead(
 export async function sendConversationMessage(
   conversationId: string,
   senderId: string,
-  payload: ChatInputPayload
+  payload: ChatInputPayload,
+  senderName?: string
 ): Promise<Message> {
   if (!conversationId || !senderId) {
     throw new Error("A conversation and sender are required.");
@@ -1006,6 +1010,7 @@ export async function sendConversationMessage(
       .insert({
         conversation_id: conversationId,
         sender_id: senderId,
+        ...(senderName?.trim() ? { name: senderName.trim() } : {}),
         content: payload.content || null,
         attachments: storedAttachments,
         user_delete: false,

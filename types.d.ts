@@ -124,6 +124,7 @@ export type Database = {
           updated_at: string;
           conversation_id: string | null;
           sender_id: string | null;
+          name: string | null;
           content: string | null;
           attachments: Json;
           user_delete: boolean;
@@ -136,6 +137,7 @@ export type Database = {
           updated_at?: string;
           conversation_id?: string | null;
           sender_id?: string | null;
+          name?: string | null;
           content?: string | null;
           attachments?: Json;
           user_delete?: boolean;
@@ -148,6 +150,7 @@ export type Database = {
           updated_at?: string;
           conversation_id?: string | null;
           sender_id?: string | null;
+          name?: string | null;
           content?: string | null;
           attachments?: Json;
           user_delete?: boolean;
@@ -419,6 +422,7 @@ export interface Message {
   id: string;
   conversation_id: string;
   sender_id: string;
+  name?: string | null;
   content: string | null;
   attachments: MessageAttachment[];
   user_delete: boolean;
