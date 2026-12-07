@@ -449,7 +449,7 @@ export default function LeftPanel({
 
       {/* CHAT LIST */}
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+      <div className="chat-list-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-4">
         {isLoading ? (
           <div className="space-y-3 px-2">
             {Array.from({ length: 6 }).map((_, index) => (

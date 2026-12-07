@@ -22,8 +22,8 @@
 
 @keyframes page-navigation-next {
   from {
-    opacity: 0.75;
-    transform: translateX(14px);
+    opacity: 0.9;
+    transform: translateX(6px);
   }
 
   to {
@@ -34,8 +34,8 @@
 
 @keyframes page-navigation-previous {
   from {
-    opacity: 0.75;
-    transform: translateX(-14px);
+    opacity: 0.9;
+    transform: translateX(-6px);
   }
 
   to {
@@ -45,7 +45,7 @@
 }
 
 .page-navigation-enter {
-  animation: page-navigation-next 200ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  animation: page-navigation-next 100ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 
 html[data-page-direction="previous"] .page-navigation-enter {
@@ -121,6 +121,52 @@ html[data-page-direction="previous"] .page-navigation-enter {
 html,
 body {
   min-height: 100%;
+}
+
+html {
+  scrollbar-gutter: stable;
+}
+
+html,
+body {
+  overflow-x: clip;
+}
+
+.chat-list-scrollbar {
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+  scrollbar-color: #c4b5fd transparent;
+}
+
+.chat-list-scrollbar::-webkit-scrollbar {
+  width: 6px;
+}
+
+.chat-list-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.chat-list-scrollbar::-webkit-scrollbar-thumb {
+  border: 1px solid transparent;
+  border-radius: 9999px;
+  background-color: #c4b5fd;
+  background-clip: padding-box;
+}
+
+.chat-list-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #7c3aed;
+}
+
+html[data-theme="dark"] .chat-list-scrollbar {
+  scrollbar-color: #7c3aed transparent;
+}
+
+html[data-theme="dark"] .chat-list-scrollbar::-webkit-scrollbar-thumb {
+  background-color: #7c3aed;
+}
+
+html[data-theme="dark"] .chat-list-scrollbar::-webkit-scrollbar-thumb:hover {
+  background-color: #a78bfa;
 }
 
 button,
