@@ -47,7 +47,6 @@ const BottomNavigation = ({
   const indicatorRef = useRef<HTMLSpanElement>(null);
   const navigationInProgressRef = useRef(false);
   const indicatorInitializedRef = useRef(false);
-  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
@@ -166,59 +165,6 @@ const BottomNavigation = ({
       }
     });
   };
-
-  useEffect(() => {
-    const onTouchStart = (event: TouchEvent) => {
-      if (
-        !window.matchMedia("(max-width: 767px)").matches ||
-        event.touches.length !== 1
-      ) {
-        touchStartRef.current = null;
-        return;
-      }
-
-      if (
-        event.target instanceof Element &&
-        event.target.closest(
-          "input, textarea, select, [contenteditable='true'], [role='dialog']"
-        )
-      ) {
-        touchStartRef.current = null;
-        return;
-      }
-
-      const touch = event.touches[0];
-      touchStartRef.current = { x: touch.clientX, y: touch.clientY };
-    };
-
-    const onTouchEnd = (event: TouchEvent) => {
-      const start = touchStartRef.current;
-      touchStartRef.current = null;
-      if (!start || event.changedTouches.length !== 1) return;
-
-      const touch = event.changedTouches[0];
-      const deltaX = touch.clientX - start.x;
-      const deltaY = touch.clientY - start.y;
-      if (
-        Math.abs(deltaX) < 64 ||
-        Math.abs(deltaY) > 80 ||
-        Math.abs(deltaX) < Math.abs(deltaY) * 1.25
-      ) {
-        return;
-      }
-
-      const targetIndex = activeIndex + (deltaX < 0 ? 1 : -1);
-      if (targetIndex < 0 || targetIndex >= navigationItems.length) return;
-      activateNavigationItem(targetIndex);
-    };
-
-    document.addEventListener("touchstart", onTouchStart, { passive: true });
-    document.addEventListener("touchend", onTouchEnd, { passive: true });
-    return () => {
-      document.removeEventListener("touchstart", onTouchStart);
-      document.removeEventListener("touchend", onTouchEnd);
-    };
-  }, [activeIndex, homeHref, onHomeClick, onSettingsClick, settingsHref, updateHref]);
 
   // Animate whenever the active route changes
   useGSAP(

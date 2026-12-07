@@ -9,6 +9,8 @@ import {
   Users,
   Headphones,
   MoreVertical,
+  RefreshCw,
+  Settings,
   X,
 } from "lucide-react";
 
@@ -38,6 +40,10 @@ interface LeftPanelProps {
   onNewChat?: () => void;
 
   onNewGroup?: () => void;
+
+  onOpenSettings?: () => void;
+
+  onOpenUpdate?: () => void;
 }
 
 type ChatFilter = "all" | "members" | "groups";
@@ -132,6 +138,8 @@ export default function LeftPanel({
   onSelectChat,
   onNewChat,
   onNewGroup,
+  onOpenSettings,
+  onOpenUpdate,
 }: LeftPanelProps) {
   const [search, setSearch] = useState("");
   const [chatFilter, setChatFilter] = useState<ChatFilter>("all");
@@ -285,6 +293,38 @@ export default function LeftPanel({
                       : "bg-white text-[#191329] shadow-slate-900/15 ring-[#E8E2F0]"
                   }`}
                 >
+                  {onOpenUpdate && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenUpdate();
+                      }}
+                      className={`hidden w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition md:flex ${
+                        isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <RefreshCw size={17} className="text-emerald-600" />
+                      Updates
+                    </button>
+                  )}
+                  {onOpenSettings && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenuOpen(false);
+                        onOpenSettings();
+                      }}
+                      className={`hidden w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm transition md:flex ${
+                        isDark ? "hover:bg-white/[0.07]" : "hover:bg-[#F1EDFA]"
+                      }`}
+                    >
+                      <Settings size={17} className="text-emerald-600" />
+                      Settings
+                    </button>
+                  )}
                   {onNewGroup && (
                     <button
                       type="button"

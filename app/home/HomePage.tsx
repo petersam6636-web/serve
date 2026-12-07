@@ -1088,6 +1088,10 @@ export default function HomePage({
     setActiveView("settings");
   };
 
+  const handleOpenUpdate = () => {
+    router.push("/update", { scroll: false });
+  };
+
   const handleOpenHome = () => {
     setSelectedChatId(null);
     setActiveView("conversation");
@@ -1218,6 +1222,8 @@ export default function HomePage({
             }
             onSelectChat={handleSelectChat}
             onNewGroup={() => setActiveView("create-group")}
+            onOpenSettings={handleOpenSettings}
+            onOpenUpdate={handleOpenUpdate}
           />
         </aside>
 
