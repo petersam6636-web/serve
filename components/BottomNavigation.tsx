@@ -3,7 +3,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import gsap from "gsap";
 import { useGSAP } from "@gsap/react";
@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Settings,
 } from "lucide-react";
+import { getThemeSnapshot, subscribeToTheme } from "@/lib/theme";
 
 gsap.registerPlugin(useGSAP);
 
@@ -30,9 +31,16 @@ const BottomNavigation = ({
   className = "",
 }: BottomNavigationProps) => {
   const pathname = usePathname();
+  const [isDark, setIsDark] = useState(false);
 
   const navigationRef = useRef<HTMLDivElement>(null);
   const indicatorRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const syncTheme = () => setIsDark(getThemeSnapshot() === "dark");
+    syncTheme();
+    return subscribeToTheme(syncTheme);
+  }, []);
 
   const navigationItems = [
     {
@@ -81,7 +89,9 @@ const BottomNavigation = ({
 
     gsap.to(indicatorRef.current, {
       xPercent: safePosition * 100,
-      duration: 0.7,
+      duration: window.matchMedia("(prefers-reduced-motion: reduce)").matches
+        ? 0
+        : 0.55,
       ease: "power4.out",
       overwrite: "auto",
     });
@@ -100,18 +110,15 @@ const BottomNavigation = ({
 
   return (
     <div
-      className={`fixed inset-x-0 bottom-5 z-50 px-4 ${className}`}
+      className={`fixed inset-x-0 bottom-[calc(1rem+env(safe-area-inset-bottom))] z-50 px-4 ${className}`}
     >
       <nav
         aria-label="Bottom navigation"
-        className="
-          relative mx-auto w-full max-w-md
-          rounded-full border border-white/10
-          bg-[#080D19]/80 p-1.5
-          shadow-[0_12px_45px_rgba(0,0,0,0.35)]
-          backdrop-blur-2xl
-          supports-[backdrop-filter]:bg-[#080D19]/65
-        "
+        className={`relative mx-auto w-full max-w-md rounded-full border p-1.5 backdrop-blur-2xl ${
+          isDark
+            ? "border-[#302844] bg-[#151225]/90 shadow-[0_12px_45px_rgba(0,0,0,0.38)] supports-[backdrop-filter]:bg-[#151225]/75"
+            : "border-[#E8E2F0]/90 bg-white/90 shadow-[0_12px_45px_rgba(34,20,66,0.14)] supports-[backdrop-filter]:bg-white/75"
+        }`}
       >
         {/* Navigation track */}
         <div
@@ -122,41 +129,32 @@ const BottomNavigation = ({
           <span
             ref={indicatorRef}
             aria-hidden="true"
-            className="
-              pointer-events-none absolute left-0 top-0 z-0
-              h-full w-[calc(100%/3)]
-              overflow-hidden rounded-full
-              border border-white/15
-              bg-gradient-to-br
-              from-white/20 via-white/10 to-white/5
-              shadow-[inset_0_1px_1px_rgba(255,255,255,0.2),0_5px_20px_rgba(0,0,0,0.2)]
-              backdrop-blur-xl
-            "
+            className={`pointer-events-none absolute left-0 top-0 z-0 h-full w-[calc(100%/3)] overflow-hidden rounded-full border backdrop-blur-xl ${
+              isDark
+                ? "border-[#A78BFA]/25 bg-gradient-to-br from-[#302844] via-[#201A35] to-[#151225] shadow-[inset_0_1px_1px_rgba(255,255,255,0.08),0_5px_20px_rgba(0,0,0,0.24)]"
+                : "border-[#7C3AED]/15 bg-gradient-to-br from-white via-[#F8F7FC] to-[#F1EDFA] shadow-[inset_0_1px_1px_rgba(255,255,255,0.9),0_5px_20px_rgba(34,20,66,0.1)]"
+            }`}
           >
             {/* Glass reflection */}
             <span
-              className="
-                absolute inset-x-5 top-0 h-px
-                bg-gradient-to-r
-                from-transparent via-white/50 to-transparent
-              "
+              className={`absolute inset-x-5 top-0 h-px bg-gradient-to-r ${
+                isDark
+                  ? "from-transparent via-white/35 to-transparent"
+                  : "from-transparent via-[#7C3AED]/20 to-transparent"
+              }`}
             />
 
             {/* Soft liquid glow */}
             <span
-              className="
-                absolute -right-3 -top-4
-                h-14 w-14 rounded-full
-                bg-blue-400/20 blur-2xl
-              "
+              className={`absolute -right-3 -top-4 h-14 w-14 rounded-full blur-2xl ${
+                isDark ? "bg-[#8B5CF6]/20" : "bg-[#A78BFA]/20"
+              }`}
             />
 
             <span
-              className="
-                absolute -bottom-5 -left-3
-                h-12 w-12 rounded-full
-                bg-cyan-300/10 blur-2xl
-              "
+              className={`absolute -bottom-5 -left-3 h-12 w-12 rounded-full blur-2xl ${
+                isDark ? "bg-[#C084FC]/10" : "bg-[#7C3AED]/10"
+              }`}
             />
           </span>
 
@@ -173,16 +171,18 @@ const BottomNavigation = ({
                   aria-label={item.name}
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => animateIndicator(index)}
-                  className="
-                    group relative flex flex-1
+                  className={`group relative flex flex-1
                     flex-col items-center justify-center
                     gap-1 rounded-full
                     px-2 py-2.5
                     outline-none
                     transition-colors duration-300
-                    focus-visible:ring-2
-                    focus-visible:ring-blue-400/70
-                  "
+                    focus-visible:ring-2 ${
+                      isDark
+                        ? "focus-visible:ring-[#A78BFA]/70"
+                        : "focus-visible:ring-[#7C3AED]/70"
+                    }
+                  `}
                 >
                   {/* Icon */}
                   <Icon
@@ -190,11 +190,13 @@ const BottomNavigation = ({
                     strokeWidth={isActive ? 2.3 : 1.8}
                     className={`
                       transition-all duration-300
-                      ${
-                        isActive
-                          ? "scale-110 text-white drop-shadow-[0_0_8px_rgba(147,197,253,0.5)]"
-                          : "text-slate-400 group-hover:text-white"
-                      }
+                      ${isActive
+                        ? isDark
+                          ? "scale-110 text-[#F5F3FF] drop-shadow-[0_0_8px_rgba(167,139,250,0.45)]"
+                          : "scale-110 text-[#7C3AED] drop-shadow-[0_0_8px_rgba(124,58,237,0.18)]"
+                        : isDark
+                          ? "text-[#AAA3BB] group-hover:text-[#F5F3FF]"
+                          : "text-[#706B80] group-hover:text-[#191329]"}
                     `}
                   />
 
@@ -203,11 +205,13 @@ const BottomNavigation = ({
                     className={`
                       text-[10px] font-medium tracking-wide
                       transition-all duration-300
-                      ${
-                        isActive
-                          ? "text-white"
-                          : "text-slate-400 group-hover:text-slate-200"
-                      }
+                      ${isActive
+                        ? isDark
+                          ? "font-semibold text-[#F5F3FF]"
+                          : "font-semibold text-[#7C3AED]"
+                        : isDark
+                          ? "text-[#AAA3BB] group-hover:text-[#F5F3FF]"
+                          : "text-[#706B80] group-hover:text-[#191329]"}
                     `}
                   >
                     {item.name}
