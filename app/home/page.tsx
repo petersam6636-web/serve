@@ -23,14 +23,10 @@ function getErrorMessage(error: unknown): string {
   return String(error);
 }
 
-export default async function HomePage({ searchParams }: HomeRouteProps) {
-  const { view } = await searchParams;
-  const initialView: ChatView =
-    view === "settings" ? "settings" : "conversation";
-
+export default function HomePage({ searchParams }: HomeRouteProps) {
   return (
     <Suspense fallback={<HomeLoading />}>
-      <AuthenticatedHome initialView={initialView} />
+      <AuthenticatedHome searchParams={searchParams} />
     </Suspense>
   );
 }
@@ -47,10 +43,14 @@ function HomeLoading() {
 }
 
 async function AuthenticatedHome({
-  initialView,
+  searchParams,
 }: {
-  initialView: ChatView;
+  searchParams: Promise<{ view?: string | string[] }>;
 }) {
+  const { view } = await searchParams;
+  const initialView: ChatView =
+    view === "settings" ? "settings" : "conversation";
+
   const cookieStore = await cookies();
   const supabase = await createSupabaseServerClient();
   const {
