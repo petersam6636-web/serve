@@ -1313,24 +1313,7 @@ export default function RightPanel({
                         onChange={(event) => {
                           const file = event.currentTarget.files?.[0] ?? null;
                           event.currentTarget.value = "";
-                          setProfileError(null);
-                          setProfileNotice(null);
-                          if (
-                            file &&
-                            !["image/jpeg", "image/png", "image/webp"].includes(
-                              file.type
-                            )
-                          ) {
-                            setProfileImageFile(null);
-                            setProfileError("Choose a JPEG, PNG, or WEBP image.");
-                            return;
-                          }
-                          if (file && file.size > 5 * 1024 * 1024) {
-                            setProfileImageFile(null);
-                            setProfileError("Your profile image must be 5 MB or smaller.");
-                            return;
-                          }
-                          setProfileImageFile(file);
+                          selectProfileImage(file);
                         }}
                       />
 
@@ -1410,6 +1393,194 @@ export default function RightPanel({
                         </button>
                       </div>
                     </form>
+                  </section>
+                </div>
+              )}
+              {profileCropSource && (
+                <div className="fixed inset-0 z-[130] flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
+                  <section
+                    role="dialog"
+                    aria-modal="true"
+                    aria-labelledby="profile-photo-crop-title"
+                    className={`chat-pop-in w-full max-w-md rounded-3xl border p-5 shadow-2xl sm:p-6 ${
+                      isDark
+                        ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                        : "border-[#E8E2F0] bg-white text-[#191329]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-4">
+                      <div>
+                        <h2
+                          id="profile-photo-crop-title"
+                          className="text-lg font-bold"
+                        >
+                          Adjust photo
+                        </h2>
+                        <p className={`mt-1 text-sm ${subtleText}`}>
+                          Drag to position, then zoom to frame your photo.
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        aria-label="Cancel photo crop"
+                        onClick={() => setProfileCropSource(null)}
+                        disabled={isCroppingProfileImage}
+                        className={`flex size-9 shrink-0 items-center justify-center rounded-full transition disabled:opacity-50 ${
+                          isDark
+                            ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                            : "text-[#706B80] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        <X size={18} />
+                      </button>
+                    </div>
+
+                    <div
+                      className="relative mx-auto mt-6 size-[280px] max-w-full touch-none cursor-grab overflow-hidden rounded-full bg-[#090714] active:cursor-grabbing"
+                      onPointerDown={(event) => {
+                        if (!profileCropImageSize) return;
+                        event.currentTarget.setPointerCapture(event.pointerId);
+                        profileCropDragRef.current = {
+                          x: event.clientX,
+                          y: event.clientY,
+                          offsetX: profileCropOffset.x,
+                          offsetY: profileCropOffset.y,
+                        };
+                      }}
+                      onPointerMove={(event) => {
+                        const drag = profileCropDragRef.current;
+                        if (!drag || !profileCropImageSize) return;
+                        const imageScale = Math.max(
+                          PROFILE_CROP_SIZE / profileCropImageSize.width,
+                          PROFILE_CROP_SIZE / profileCropImageSize.height
+                        );
+                        const maxX = Math.max(
+                          0,
+                          (profileCropImageSize.width *
+                            imageScale *
+                            profileCropZoom -
+                            PROFILE_CROP_SIZE) /
+                            2
+                        );
+                        const maxY = Math.max(
+                          0,
+                          (profileCropImageSize.height *
+                            imageScale *
+                            profileCropZoom -
+                            PROFILE_CROP_SIZE) /
+                            2
+                        );
+                        setProfileCropOffset({
+                          x: Math.max(
+                            -maxX,
+                            Math.min(
+                              maxX,
+                              drag.offsetX + event.clientX - drag.x
+                            )
+                          ),
+                          y: Math.max(
+                            -maxY,
+                            Math.min(
+                              maxY,
+                              drag.offsetY + event.clientY - drag.y
+                            )
+                          ),
+                        });
+                      }}
+                      onPointerUp={() => {
+                        profileCropDragRef.current = null;
+                      }}
+                      onPointerCancel={() => {
+                        profileCropDragRef.current = null;
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        ref={profileCropImageRef}
+                        src={profileCropSource.url}
+                        alt="Profile photo crop preview"
+                        draggable={false}
+                        onLoad={(event) => {
+                          setProfileCropImageSize({
+                            width: event.currentTarget.naturalWidth,
+                            height: event.currentTarget.naturalHeight,
+                          });
+                        }}
+                        className="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none"
+                        style={{
+                          width: profileCropImageSize
+                            ? `${
+                                profileCropImageSize.width *
+                                Math.max(
+                                  PROFILE_CROP_SIZE /
+                                    profileCropImageSize.width,
+                                  PROFILE_CROP_SIZE /
+                                    profileCropImageSize.height
+                                )
+                              }px`
+                            : undefined,
+                          height: profileCropImageSize
+                            ? `${
+                                profileCropImageSize.height *
+                                Math.max(
+                                  PROFILE_CROP_SIZE /
+                                    profileCropImageSize.width,
+                                  PROFILE_CROP_SIZE /
+                                    profileCropImageSize.height
+                                )
+                              }px`
+                            : undefined,
+                          transform: `translate(-50%, -50%) translate(${profileCropOffset.x}px, ${profileCropOffset.y}px) scale(${profileCropZoom})`,
+                        }}
+                      />
+                      {!profileCropImageSize && (
+                        <span className="absolute inset-0 animate-pulse bg-[#201A35]" />
+                      )}
+                    </div>
+
+                    <label className="mt-6 flex items-center gap-3 text-sm font-medium">
+                      <ZoomIn size={18} className="shrink-0 text-[#7C3AED]" />
+                      <span className="sr-only">Zoom photo</span>
+                      <input
+                        type="range"
+                        min="1"
+                        max="3"
+                        step="0.01"
+                        value={profileCropZoom}
+                        onChange={(event) =>
+                          setProfileCropZoom(Number(event.target.value))
+                        }
+                        className="w-full accent-[#7C3AED]"
+                      />
+                      <span className="w-12 text-right text-xs tabular-nums">
+                        {Math.round(profileCropZoom * 100)}%
+                      </span>
+                    </label>
+
+                    <div className="mt-6 flex justify-end gap-3">
+                      <button
+                        type="button"
+                        onClick={() => setProfileCropSource(null)}
+                        disabled={isCroppingProfileImage}
+                        className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                          isDark
+                            ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                            : "text-[#706B80] hover:bg-[#F1EDFA]"
+                        }`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void confirmProfileCrop()}
+                        disabled={
+                          !profileCropImageSize || isCroppingProfileImage
+                        }
+                        className="rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                      >
+                        {isCroppingProfileImage ? "Applying…" : "Use photo"}
+                      </button>
+                    </div>
                   </section>
                 </div>
               )}
