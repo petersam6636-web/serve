@@ -150,7 +150,7 @@ function getInitials(name: string): string {
     .toUpperCase();
 }
 
-const PROFILE_CROP_SIZE = 280;
+const PROFILE_CROP_SIZE = 240;
 
 async function createCroppedProfileImage(
   file: File,
@@ -200,10 +200,14 @@ async function createCroppedProfileImage(
   );
   if (!blob) throw new Error("Could not crop your profile photo.");
 
-  return new File([blob], file.name, {
+  const croppedFile = new File([blob], file.name, {
     type: blob.type || file.type,
     lastModified: Date.now(),
   });
+  if (croppedFile.size > 5 * 1024 * 1024) {
+    throw new Error("The cropped photo must be 5 MB or smaller.");
+  }
+  return croppedFile;
 }
 
 function formatMessageTime(value: string): string {
@@ -944,6 +948,7 @@ export default function RightPanel({
   const closeProfileEditor = () => {
     if (isSavingProfile) return;
     setIsProfileEditorOpen(false);
+    setProfileCropSource(null);
     setProfileName(currentUser.name);
     setProfileImageFile(null);
     setProfileError(null);
@@ -1436,7 +1441,7 @@ export default function RightPanel({
                     </div>
 
                     <div
-                      className="relative mx-auto mt-6 size-[280px] max-w-full touch-none cursor-grab overflow-hidden rounded-full bg-[#090714] active:cursor-grabbing"
+                      className="relative mx-auto mt-6 size-[240px] max-w-full touch-none cursor-grab overflow-hidden rounded-full bg-[#090714] active:cursor-grabbing"
                       onPointerDown={(event) => {
                         if (!profileCropImageSize) return;
                         event.currentTarget.setPointerCapture(event.pointerId);
@@ -1505,6 +1510,10 @@ export default function RightPanel({
                             width: event.currentTarget.naturalWidth,
                             height: event.currentTarget.naturalHeight,
                           });
+                        }}
+                        onError={() => {
+                          setProfileError("Could not read this photo. Choose another image.");
+                          setProfileCropSource(null);
                         }}
                         className="pointer-events-none absolute left-1/2 top-1/2 max-w-none select-none"
                         style={{
@@ -2902,7 +2911,7 @@ export default function RightPanel({
                     </p>
                   ) : groupMembersError ? (
                     <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
-                      Could not load group members. {groupMembersError}
+                      Could not load group members. Please try again.
                     </p>
                   ) : groupMemberEntries.length === 0 ? (
                     <p className={`py-5 text-center text-sm ${subtleText}`}>

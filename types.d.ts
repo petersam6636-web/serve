@@ -164,6 +164,27 @@ export type Database = {
         }
       >;
 
+      // Per-user read state for group messages
+      conversation_message_reads: Table<
+        ConversationMessageRead,
+        {
+          id?: string;
+          message_id: string;
+          user_id: string;
+          is_read?: boolean;
+          read_at?: string | null;
+          created_at?: string;
+        },
+        {
+          id?: string;
+          message_id?: string;
+          user_id?: string;
+          is_read?: boolean;
+          read_at?: string | null;
+          created_at?: string;
+        }
+      >;
+
       // Users participating in conversations
       conversation_members: Table<
         {
@@ -458,8 +479,6 @@ export interface GetConversationResponse {
 }
 
 
-// the group tbale name 
-//   conversationMessageReads: "conversation_message_reads",
 export interface ConversationMessageRead {
   id: string;
   message_id: string;
