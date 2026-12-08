@@ -30,6 +30,7 @@ export interface ChatListItem {
   lastSeenAt?: string | null;
   membersCount?: number;
   onlineMembersCount?: number;
+  createdBy?: string;
 }
 
 export interface ChatMessageItem {

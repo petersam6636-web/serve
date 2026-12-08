@@ -30,6 +30,8 @@ import {
   Camera,
   Pencil,
   X,
+  UserPlus,
+  ZoomIn,
 } from "lucide-react";
 import { QRCodeSVG } from "qrcode.react";
 import ChatInput, { type ChatInputPayload } from "@/components/ChatInput";
@@ -50,6 +52,10 @@ interface RightPanelProps {
   currentUser: ChatUser;
 
   members: Member[];
+
+  groupMemberIds?: string[];
+
+  groupMembersError?: string | null;
 
   chat: ChatListItem | null;
 
@@ -98,6 +104,11 @@ interface RightPanelProps {
     addMemeber: boolean
   ) => Promise<void>;
 
+  onAddGroupMembers?: (
+    groupId: string,
+    memberIds: string[]
+  ) => Promise<void>;
+
   onUpdateProfile?: (
     name: string,
     profileImage: File | null
@@ -137,6 +148,62 @@ function getInitials(name: string): string {
     .map((part) => part[0])
     .join("")
     .toUpperCase();
+}
+
+const PROFILE_CROP_SIZE = 280;
+
+async function createCroppedProfileImage(
+  file: File,
+  image: HTMLImageElement,
+  zoom: number,
+  offset: { x: number; y: number }
+): Promise<File> {
+  const scale = Math.max(
+    PROFILE_CROP_SIZE / image.naturalWidth,
+    PROFILE_CROP_SIZE / image.naturalHeight
+  );
+  const cropWidth = PROFILE_CROP_SIZE / (scale * zoom);
+  const cropHeight = PROFILE_CROP_SIZE / (scale * zoom);
+  const cropX = Math.max(
+    0,
+    Math.min(
+      image.naturalWidth - cropWidth,
+      (image.naturalWidth - cropWidth) / 2 - offset.x / (scale * zoom)
+    )
+  );
+  const cropY = Math.max(
+    0,
+    Math.min(
+      image.naturalHeight - cropHeight,
+      (image.naturalHeight - cropHeight) / 2 - offset.y / (scale * zoom)
+    )
+  );
+  const canvas = document.createElement("canvas");
+  canvas.width = 512;
+  canvas.height = 512;
+  const context = canvas.getContext("2d");
+  if (!context) throw new Error("Could not prepare your profile photo.");
+  context.drawImage(
+    image,
+    cropX,
+    cropY,
+    cropWidth,
+    cropHeight,
+    0,
+    0,
+    canvas.width,
+    canvas.height
+  );
+
+  const blob = await new Promise<Blob | null>((resolve) =>
+    canvas.toBlob(resolve, file.type, 0.92)
+  );
+  if (!blob) throw new Error("Could not crop your profile photo.");
+
+  return new File([blob], file.name, {
+    type: blob.type || file.type,
+    lastModified: Date.now(),
+  });
 }
 
 function formatMessageTime(value: string): string {
@@ -294,6 +361,8 @@ function PreferenceRow({
 export default function RightPanel({
   currentUser,
   members,
+  groupMemberIds,
+  groupMembersError,
   chat,
   messages,
   view,
@@ -311,6 +380,7 @@ export default function RightPanel({
   onSendMessage,
   onDeleteMessage,
   onCreateGroup,
+  onAddGroupMembers,
   onUpdateProfile,
   onThemeChange,
   onPreferencesChange,
@@ -342,6 +412,29 @@ export default function RightPanel({
     null
   );
   const profileImageInputRef = useRef<HTMLInputElement>(null);
+  const [profileCropSource, setProfileCropSource] = useState<{
+    file: File;
+    url: string;
+  } | null>(null);
+  const [profileCropZoom, setProfileCropZoom] = useState(1);
+  const [profileCropOffset, setProfileCropOffset] = useState({ x: 0, y: 0 });
+  const [profileCropImageSize, setProfileCropImageSize] = useState<{
+    width: number;
+    height: number;
+  } | null>(null);
+  const [isCroppingProfileImage, setIsCroppingProfileImage] = useState(false);
+  const profileCropImageRef = useRef<HTMLImageElement>(null);
+  const profileCropDragRef = useRef<{
+    x: number;
+    y: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
+  const [isGroupInfoOpen, setIsGroupInfoOpen] = useState(false);
+  const [showAddGroupMembers, setShowAddGroupMembers] = useState(false);
+  const [isAddingGroupMembers, setIsAddingGroupMembers] = useState(false);
+  const [selectedNewGroupMembers, setSelectedNewGroupMembers] = useState<string[]>([]);
+  const [groupActionError, setGroupActionError] = useState<string | null>(null);
   const [contextMenuMessageId, setContextMenuMessageId] = useState<string | null>(null);
   const [pendingPermanentDeleteId, setPendingPermanentDeleteId] =
     useState<string | null>(null);
@@ -386,11 +479,56 @@ export default function RightPanel({
     return () => URL.revokeObjectURL(previewUrl);
   }, [currentUser.avatarUrl, profileImageFile]);
 
+  useEffect(
+    () => () => {
+      if (profileCropSource) URL.revokeObjectURL(profileCropSource.url);
+    },
+    [profileCropSource]
+  );
+
   useEffect(() => {
-    if (!selectedProfileId && !isProfileEditorOpen) return;
+    if (!profileCropImageSize) return;
+    const scale = Math.max(
+      PROFILE_CROP_SIZE / profileCropImageSize.width,
+      PROFILE_CROP_SIZE / profileCropImageSize.height
+    );
+    const maxX = Math.max(
+      0,
+      (profileCropImageSize.width * scale * profileCropZoom -
+        PROFILE_CROP_SIZE) /
+        2
+    );
+    const maxY = Math.max(
+      0,
+      (profileCropImageSize.height * scale * profileCropZoom -
+        PROFILE_CROP_SIZE) /
+        2
+    );
+    setProfileCropOffset((current) => ({
+      x: Math.max(-maxX, Math.min(maxX, current.x)),
+      y: Math.max(-maxY, Math.min(maxY, current.y)),
+    }));
+  }, [profileCropImageSize, profileCropZoom]);
+
+  useEffect(() => {
+    if (
+      !selectedProfileId &&
+      !isProfileEditorOpen &&
+      !isGroupInfoOpen &&
+      !profileCropSource
+    ) {
+      return;
+    }
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
-      if (isProfileEditorOpen) {
+      if (profileCropSource) {
+        setProfileCropSource(null);
+      } else if (isGroupInfoOpen) {
+        setIsGroupInfoOpen(false);
+        setShowAddGroupMembers(false);
+        setSelectedNewGroupMembers([]);
+        setGroupActionError(null);
+      } else if (isProfileEditorOpen) {
         setIsProfileEditorOpen(false);
         setProfileName(currentUser.name);
         setProfileImageFile(null);
@@ -401,7 +539,13 @@ export default function RightPanel({
     };
     document.addEventListener("keydown", closeOnEscape);
     return () => document.removeEventListener("keydown", closeOnEscape);
-  }, [currentUser.name, isProfileEditorOpen, selectedProfileId]);
+  }, [
+    currentUser.name,
+    isGroupInfoOpen,
+    isProfileEditorOpen,
+    profileCropSource,
+    selectedProfileId,
+  ]);
 
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({
@@ -419,6 +563,10 @@ export default function RightPanel({
   useEffect(() => {
     setSendError(null);
     setSelectedProfileId(null);
+    setIsGroupInfoOpen(false);
+    setShowAddGroupMembers(false);
+    setSelectedNewGroupMembers([]);
+    setGroupActionError(null);
     setContextMenuMessageId(null);
     setPendingPermanentDeleteId(null);
     setMessageMenuAnchor(null);
@@ -713,6 +861,86 @@ export default function RightPanel({
     }
   };
 
+  const selectProfileImage = (file: File | null) => {
+    if (!file) return;
+    setProfileError(null);
+    setProfileNotice(null);
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setProfileImageFile(null);
+      setProfileError("Choose a JPEG, PNG, or WEBP image.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setProfileImageFile(null);
+      setProfileError("Your profile image must be 5 MB or smaller.");
+      return;
+    }
+
+    setProfileCropZoom(1);
+    setProfileCropOffset({ x: 0, y: 0 });
+    setProfileCropImageSize(null);
+    setProfileCropSource({ file, url: URL.createObjectURL(file) });
+  };
+
+  const confirmProfileCrop = async () => {
+    const image = profileCropImageRef.current;
+    if (!profileCropSource || !image || !profileCropImageSize) return;
+
+    setIsCroppingProfileImage(true);
+    setProfileError(null);
+    try {
+      const croppedImage = await createCroppedProfileImage(
+        profileCropSource.file,
+        image,
+        profileCropZoom,
+        profileCropOffset
+      );
+      setProfileImageFile(croppedImage);
+      setProfileCropSource(null);
+    } catch (error) {
+      console.error("Could not crop the profile image:", error);
+      setProfileError(
+        error instanceof Error
+          ? error.message
+          : "Could not crop your profile photo."
+      );
+      setProfileCropSource(null);
+    } finally {
+      setIsCroppingProfileImage(false);
+    }
+  };
+
+  const addSelectedGroupMembers = async () => {
+    if (
+      !chat ||
+      chat.kind !== "group" ||
+      chat.createdBy !== currentUser.id ||
+      !onAddGroupMembers ||
+      selectedNewGroupMembers.length === 0 ||
+      isAddingGroupMembers
+    ) {
+      return;
+    }
+
+    setIsAddingGroupMembers(true);
+    setGroupActionError(null);
+    try {
+      await onAddGroupMembers(chat.id, selectedNewGroupMembers);
+      setSelectedNewGroupMembers([]);
+      setShowAddGroupMembers(false);
+      setIsGroupInfoOpen(false);
+    } catch (error) {
+      console.error("Could not add group members:", error);
+      setGroupActionError(
+        error instanceof Error
+          ? error.message
+          : "Could not add members to this group."
+      );
+    } finally {
+      setIsAddingGroupMembers(false);
+    }
+  };
+
   const closeProfileEditor = () => {
     if (isSavingProfile) return;
     setIsProfileEditorOpen(false);
@@ -797,6 +1025,25 @@ export default function RightPanel({
   const viewedProfilePhone = isViewingCurrentUser
     ? null
     : viewedMember?.phone_number;
+  const groupMemberEntries = (groupMemberIds ?? []).map((userId) => {
+    const member = members.find((candidate) => candidate.user_id === userId);
+    const isCurrentUser = userId === currentUser.id;
+    return {
+      userId,
+      name: isCurrentUser
+        ? currentUser.name
+        : member?.full_name?.trim() || member?.email || "Group member",
+      email: isCurrentUser ? currentUser.email : member?.email,
+      avatarUrl: isCurrentUser ? currentUser.avatarUrl : member?.profile_image,
+      isCreator: userId === chat?.createdBy,
+    };
+  });
+  const groupMemberIdSet = new Set(groupMemberIds ?? []);
+  const addableGroupMembers = members.filter(
+    (member) =>
+      member.user_id !== currentUser.id &&
+      !groupMemberIdSet.has(member.user_id)
+  );
 
   if (view === "update") {
     return (
@@ -1829,7 +2076,22 @@ export default function RightPanel({
           <ArrowLeft size={21} />
         </button>
 
-        {chat.kind === "member" ? (
+        {chat.kind === "group" ? (
+          <button
+            type="button"
+            aria-label={`View ${chat.title} group details`}
+            aria-haspopup="dialog"
+            onClick={() => {
+              setGroupActionError(null);
+              setShowAddGroupMembers(false);
+              setSelectedNewGroupMembers([]);
+              setIsGroupInfoOpen(true);
+            }}
+            className="shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+          >
+            <Avatar name={chat.title} url={chat.avatarUrl} />
+          </button>
+        ) : chat.kind === "member" ? (
           <button
             type="button"
             aria-label={`View ${chat.title}'s profile`}
@@ -1848,9 +2110,24 @@ export default function RightPanel({
         )}
 
         <div className="min-w-0 flex-1">
-          <h2 className="truncate text-sm font-bold">
-            {chat.title}
-          </h2>
+          {chat.kind === "group" ? (
+            <button
+              type="button"
+              aria-label={`View ${chat.title} group details`}
+              aria-haspopup="dialog"
+              onClick={() => {
+                setGroupActionError(null);
+                setShowAddGroupMembers(false);
+                setSelectedNewGroupMembers([]);
+                setIsGroupInfoOpen(true);
+              }}
+              className="block max-w-full truncate text-left text-sm font-bold outline-none focus-visible:rounded focus-visible:ring-2 focus-visible:ring-[#7C3AED]"
+            >
+              {chat.title}
+            </button>
+          ) : (
+            <h2 className="truncate text-sm font-bold">{chat.title}</h2>
+          )}
 
           <div className="mt-1 flex items-center gap-2">
             {chat.kind !== "group" && (
@@ -2375,6 +2652,259 @@ export default function RightPanel({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {isGroupInfoOpen && chat?.kind === "group" && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-black/55 p-4 backdrop-blur-sm"
+          onClick={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsGroupInfoOpen(false);
+              setShowAddGroupMembers(false);
+              setSelectedNewGroupMembers([]);
+              setGroupActionError(null);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="group-info-title"
+            className={`chat-pop-in w-full max-w-lg overflow-hidden rounded-3xl border shadow-2xl ${
+              isDark
+                ? "border-[#302844] bg-[#151225] text-[#F5F3FF]"
+                : "border-[#E8E2F0] bg-white text-[#191329]"
+            }`}
+          >
+            <header className="flex items-start justify-between gap-4 border-b border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:p-6">
+              <div>
+                <h2 id="group-info-title" className="text-lg font-bold">
+                  {showAddGroupMembers ? "Add members" : "Group details"}
+                </h2>
+                <p className={`mt-1 text-sm ${subtleText}`}>
+                  {showAddGroupMembers
+                    ? "Choose people from your contacts to add."
+                    : `${groupMemberEntries.length} ${
+                        groupMemberEntries.length === 1 ? "member" : "members"
+                      }`}
+                </p>
+              </div>
+              <button
+                type="button"
+                autoFocus
+                aria-label="Close group details"
+                onClick={() => {
+                  setIsGroupInfoOpen(false);
+                  setShowAddGroupMembers(false);
+                  setSelectedNewGroupMembers([]);
+                  setGroupActionError(null);
+                }}
+                className={`flex size-9 shrink-0 items-center justify-center rounded-full transition ${
+                  isDark
+                    ? "text-[#AAA3BB] hover:bg-white/[0.07]"
+                    : "text-[#706B80] hover:bg-[#F1EDFA]"
+                }`}
+              >
+                <X size={18} />
+              </button>
+            </header>
+
+            {!showAddGroupMembers ? (
+              <>
+                <div className="flex items-center gap-4 p-5 sm:p-6">
+                  <Avatar name={chat.title} url={chat.avatarUrl} size="large" />
+                  <div className="min-w-0">
+                    <h3 className="truncate text-base font-bold">{chat.title}</h3>
+                    <p className={`mt-1 text-sm ${subtleText}`}>
+                      {chat.subtitle?.trim() || "No group description"}
+                    </p>
+                  </div>
+                </div>
+                <div className="max-h-[42vh] overflow-y-auto px-5 pb-5 sm:px-6">
+                  <h3 className="mb-3 text-xs font-semibold uppercase tracking-wide text-[#706B80] dark:text-[#AAA3BB]">
+                    Members
+                  </h3>
+                  {groupMemberIds === undefined && !groupMembersError ? (
+                    <p className={`py-5 text-center text-sm ${subtleText}`}>
+                      Loading group members…
+                    </p>
+                  ) : groupMembersError ? (
+                    <p className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200">
+                      Could not load group members. {groupMembersError}
+                    </p>
+                  ) : groupMemberEntries.length === 0 ? (
+                    <p className={`py-5 text-center text-sm ${subtleText}`}>
+                      No members are listed in this group.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {groupMemberEntries.map((member) => (
+                        <li
+                          key={member.userId}
+                          className={`flex items-center gap-3 rounded-2xl px-3 py-2.5 ${
+                            isDark ? "hover:bg-white/[0.04]" : "hover:bg-[#F8F7FC]"
+                          }`}
+                        >
+                          <Avatar
+                            name={member.name}
+                            url={member.avatarUrl}
+                            size="small"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-sm font-semibold">
+                              {member.name}
+                              {member.userId === currentUser.id ? " (you)" : ""}
+                            </p>
+                            {member.email && (
+                              <p className={`truncate text-xs ${subtleText}`}>
+                                {member.email}
+                              </p>
+                            )}
+                          </div>
+                          {member.isCreator && (
+                            <span className="rounded-full bg-[#F1EDFA] px-2.5 py-1 text-[11px] font-semibold text-[#6D28D9] dark:bg-[#302844] dark:text-[#C4B5FD]">
+                              Admin
+                            </span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                  {groupActionError && (
+                    <p
+                      className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                      role="alert"
+                    >
+                      {groupActionError}
+                    </p>
+                  )}
+                </div>
+                {chat.createdBy === currentUser.id && onAddGroupMembers && (
+                  <footer className="border-t border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:px-6">
+                    <button
+                      type="button"
+                      disabled={groupMemberIds === undefined || Boolean(groupMembersError)}
+                      onClick={() => {
+                        setShowAddGroupMembers(true);
+                        setSelectedNewGroupMembers([]);
+                        setGroupActionError(null);
+                      }}
+                      className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <UserPlus size={17} />
+                      Add members
+                    </button>
+                  </footer>
+                )}
+              </>
+            ) : (
+              <>
+                <div className="max-h-[48vh] overflow-y-auto p-5 sm:p-6">
+                  {addableGroupMembers.length === 0 ? (
+                    <p className={`py-6 text-center text-sm ${subtleText}`}>
+                      Everyone in your contacts is already in this group.
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {addableGroupMembers.map((member) => {
+                        const checked = selectedNewGroupMembers.includes(
+                          member.user_id
+                        );
+                        const name =
+                          member.full_name?.trim() || member.email || "Member";
+                        return (
+                          <li key={member.user_id}>
+                            <label
+                              className={`flex cursor-pointer items-center gap-3 rounded-2xl px-3 py-2.5 transition ${
+                                isDark
+                                  ? "hover:bg-white/[0.04]"
+                                  : "hover:bg-[#F8F7FC]"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={checked}
+                                onChange={() =>
+                                  setSelectedNewGroupMembers((current) =>
+                                    checked
+                                      ? current.filter(
+                                          (id) => id !== member.user_id
+                                        )
+                                      : [...current, member.user_id]
+                                  )
+                                }
+                                className="size-4 accent-[#7C3AED]"
+                              />
+                              <Avatar
+                                name={name}
+                                url={member.profile_image}
+                                size="small"
+                              />
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-sm font-semibold">
+                                  {name}
+                                </span>
+                                {member.email && (
+                                  <span className={`block truncate text-xs ${subtleText}`}>
+                                    {member.email}
+                                  </span>
+                                )}
+                              </span>
+                            </label>
+                          </li>
+                        );
+                      })}
+                    </ul>
+                  )}
+                  {groupActionError && (
+                    <p
+                      className="mt-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900 dark:bg-red-950/40 dark:text-red-200"
+                      role="alert"
+                    >
+                      {groupActionError}
+                    </p>
+                  )}
+                </div>
+                <footer className="flex justify-end gap-3 border-t border-[#E8E2F0]/70 p-5 dark:border-[#302844] sm:px-6">
+                  <button
+                    type="button"
+                    disabled={isAddingGroupMembers}
+                    onClick={() => {
+                      setShowAddGroupMembers(false);
+                      setSelectedNewGroupMembers([]);
+                      setGroupActionError(null);
+                    }}
+                    className={`rounded-xl px-4 py-2.5 text-sm font-semibold transition disabled:opacity-50 ${
+                      isDark
+                        ? "text-[#AAA3BB] hover:bg-white/[0.06]"
+                        : "text-[#706B80] hover:bg-[#F1EDFA]"
+                    }`}
+                  >
+                    Back
+                  </button>
+                  <button
+                    type="button"
+                    disabled={
+                      selectedNewGroupMembers.length === 0 ||
+                      isAddingGroupMembers
+                    }
+                    onClick={() => void addSelectedGroupMembers()}
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#7C3AED] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[#6D28D9] disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    <UserPlus size={16} />
+                    {isAddingGroupMembers
+                      ? "Adding…"
+                      : `Add ${selectedNewGroupMembers.length || ""} ${
+                          selectedNewGroupMembers.length === 1
+                            ? "member"
+                            : "members"
+                        }`}
+                  </button>
+                </footer>
+              </>
+            )}
+          </section>
         </div>
       )}
 

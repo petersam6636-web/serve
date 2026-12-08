@@ -21,6 +21,7 @@ import {
 import {
   getConversation,
   getGroupConversation,
+  addGroupMembers,
   getGroupMembershipsForUser,
   getMembersForUser,
   getMessageAttachments,
@@ -270,6 +271,7 @@ export default function HomePage({
           subtitle: group.description ?? null,
           avatarUrl: group.group_logo ?? null,
           kind: "group" as const,
+          createdBy: group.created_by,
           preview: activity?.preview ?? group.description ?? "Group conversation",
           lastMessageAt: activity?.lastMessageAt ?? group.created_at ?? null,
           membersCount: hasLoadedGroupMembers
@@ -1018,6 +1020,25 @@ export default function HomePage({
     setActiveView("conversation");
   };
 
+  const handleAddGroupMembers = async (
+    groupId: string,
+    memberIds: string[]
+  ) => {
+    const addedMemberIds = await addGroupMembers(
+      groupId,
+      memberIds,
+      authenticatedUserId
+    );
+    if (addedMemberIds.length === 0) return;
+
+    setGroupMemberIdsById((current) => ({
+      ...current,
+      [groupId]: [
+        ...new Set([...(current[groupId] ?? []), ...addedMemberIds]),
+      ],
+    }));
+  };
+
   const handleUpdateProfile = async (
     name: string,
     profileImage: File | null
@@ -1241,6 +1262,12 @@ export default function HomePage({
           <RightPanel
             currentUser={currentUser}
             members={members}
+            groupMemberIds={
+              selectedChat?.kind === "group"
+                ? groupMemberIdsById[selectedChat.id]
+                : undefined
+            }
+            groupMembersError={groupMembersError}
             chat={selectedChat}
             messages={
               selectedChat && selectedChat.id === selectedChatId
@@ -1270,6 +1297,7 @@ export default function HomePage({
             onSendMessage={handleSendMessage}
             onDeleteMessage={handleDeleteMessage}
             onCreateGroup={handleCreateGroup}
+            onAddGroupMembers={handleAddGroupMembers}
             onUpdateProfile={handleUpdateProfile}
             onThemeChange={handleThemeChange}
             onPreferencesChange={handlePreferencesChange}
