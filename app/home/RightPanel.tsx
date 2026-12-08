@@ -2929,7 +2929,7 @@ export default function RightPanel({
                           <Avatar
                             name={member.name}
                             url={member.avatarUrl}
-                            size="small"
+                            size="normal"
                           />
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold">
@@ -3019,7 +3019,7 @@ export default function RightPanel({
                               <Avatar
                                 name={name}
                                 url={member.profile_image}
-                                size="small"
+                                size="normal"
                               />
                               <span className="min-w-0 flex-1">
                                 <span className="block truncate text-sm font-semibold">

@@ -38,6 +38,19 @@
   animation: page-navigation-next 40ms ease-out both;
 }
 
+@media (max-width: 767px) {
+  .mobile-hide-scrollbars,
+  .mobile-hide-scrollbars * {
+    scrollbar-width: none;
+    -ms-overflow-style: none;
+  }
+
+  .mobile-hide-scrollbars::-webkit-scrollbar,
+  .mobile-hide-scrollbars *::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 @media (min-width: 768px) {
   .chat-messages-scrollbar {
     scrollbar-width: thin;
